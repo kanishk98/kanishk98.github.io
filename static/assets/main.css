@@ -453,7 +453,8 @@ article ol {
 .tweet-text {
   margin: 0 0 0.75rem;
   line-height: 1.75;
-  font-size: 1.1rem;
+  font-size: 0.8rem;
+  font-family: 'Playwrite GB J', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 .tweet-footer {
@@ -465,5 +466,3 @@ article ol {
   font-size: 0.8rem;
   color: var(--text-secondary);
 }
-
-
