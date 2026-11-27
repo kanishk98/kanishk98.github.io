@@ -1,6 +1,6 @@
 {{/*
   Design decisions:
-  - Mirrors the image pipeline of gal-figure.html (Fit "800x800 webp q80", LQIP at
+  - Mirrors the image pipeline of gal-figure.html (Fit "1200x1200 webp q80", LQIP at
     40 px/q40 base64-inlined) so photo quality and loading behaviour match the gallery.
   - Uses a static <figcaption> rendered below the image rather than an absolute-
     positioned hover overlay, because captions on the About page are persistent
@@ -21,7 +21,7 @@
 {{ if not $orig }}
   {{ errorf "photo shortcode: image not found in assets/: %q — place it in assets/ and use a path relative to assets/ (e.g. photos/phone.jpeg)" $src }}
 {{ end }}
-{{ $thumb   := $orig.Fit "800x800 webp q80" }}
+{{ $thumb   := $orig.Fit "1200x1200 webp q80" }}
 {{ $lqip    := $orig.Fit "40x40 webp q40"   }}
 {{ $lqipB64 := $lqip.Content | base64Encode }}
 <figure class="about-fig">

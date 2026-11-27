@@ -10,8 +10,8 @@
   {{ errorf "gal-figure: image not found in assets/: %q — place it in assets/ and use a relative path (e.g. photos/bench.jpg)" .src }}
 {{ end }}
 
-{{/* Thumbnail: max 800×800, WebP at q80. Served in the gallery grid. */}}
-{{ $thumb := $orig.Fit "800x800 webp q80" }}
+{{/* Thumbnail: max 1200×1200, WebP at q80. Served in the gallery grid. */}}
+{{ $thumb := $orig.Fit "1200x1200 webp q80" }}
 
 {{/* Full: max 2400×2400, WebP at q85. Served in the lightbox. */}}
 {{ $full := $orig.Fit "2400x2400 webp q85" }}

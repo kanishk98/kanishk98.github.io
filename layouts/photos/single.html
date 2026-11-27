@@ -70,19 +70,23 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
     let row = [];
     let sumAr = 0;
 
+    // Break a row at whichever point leaves its justified height closest to
+    // targetH. (Breaking as soon as a photo "doesn't fit" can leave a short row
+    // that then gets stretched to full width and blown up far past targetH.)
     figs.forEach(function (f) {
       const ar = parseFloat(f.dataset.ar) || 1.5;
-      const gaps = GAP * row.length;
-      const available = (W - gaps) / targetH;
-
-      if (row.length > 0 && sumAr + ar > available) {
-        rows.push(row.slice());
-        row = [f];
-        sumAr = ar;
-      } else {
-        row.push(f);
-        sumAr += ar;
+      if (row.length > 0) {
+        const hWith    = (W - GAP * row.length) / (sumAr + ar);
+        const hWithout = (W - GAP * (row.length - 1)) / sumAr;
+        if (hWith < targetH && Math.abs(hWithout - targetH) < Math.abs(hWith - targetH)) {
+          rows.push(row);
+          row = [f];
+          sumAr = ar;
+          return;
+        }
       }
+      row.push(f);
+      sumAr += ar;
     });
     if (row.length) rows.push(row);
 
@@ -94,17 +98,10 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
         return s + (parseFloat(f.dataset.ar) || 1.5);
       }, 0);
 
-      if (isLast && n < 3) {
-        r.forEach(function (f) {
-          const ar = parseFloat(f.dataset.ar) || 1.5;
-          f.style.width  = (ar * targetH).toFixed(1) + 'px';
-          f.style.height = targetH + 'px';
-          f.style.flexGrow = '0';
-        });
-        return;
-      }
-
-      const h = (W - gaps) / totalAr;
+      // Justify each row to the full width — except never stretch the last
+      // row taller than targetH; if it's short, leave it left-aligned instead.
+      let h = (W - gaps) / totalAr;
+      if (isLast) h = Math.min(h, targetH);
       r.forEach(function (f) {
         const ar = parseFloat(f.dataset.ar) || 1.5;
         f.style.width  = (ar * h).toFixed(1) + 'px';
@@ -139,13 +136,43 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
     initContainers();
   }
 
+  // Re-layout whenever a container's width changes — not just on window resize.
+  // A late-loading web font can make the page taller and add a scrollbar, which
+  // narrows the container without firing a window 'resize' event.
   var raf;
-  window.addEventListener('resize', function () {
+  function scheduleLayoutAll() {
     cancelAnimationFrame(raf);
     raf = requestAnimationFrame(function () {
       document.querySelectorAll('.gallery-container').forEach(layoutContainer);
     });
-  });
+  }
+
+  if ('ResizeObserver' in window) {
+    var lastW = new WeakMap();
+    var ro = new ResizeObserver(function (entries) {
+      var changed = false;
+      entries.forEach(function (e) {
+        var w = e.target.clientWidth;
+        // Ignore height-only changes (our own layout changes the height).
+        if (lastW.get(e.target) !== w) {
+          lastW.set(e.target, w);
+          changed = true;
+        }
+      });
+      if (changed) scheduleLayoutAll();
+    });
+    document.querySelectorAll('.gallery-container').forEach(function (c) {
+      lastW.set(c, c.clientWidth);
+      ro.observe(c);
+    });
+  } else {
+    window.addEventListener('resize', scheduleLayoutAll);
+  }
+
+  // Belt and braces: re-layout once all web fonts have finished loading.
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(scheduleLayoutAll);
+  }
 
   /* ── PhotoSwipe lightbox ──────────────────────────────────────────── */
 

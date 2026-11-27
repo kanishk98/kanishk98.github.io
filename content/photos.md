@@ -1,11 +1,7 @@
 ---
 title: photos
 type: photos
-rowHeight: 210
-
-quote: So we beat on, boats against the current, borne back ceaselessly into the past.
-# quoteAuthor: "F. Scott Fitzgerald"
-quoteBook: "F. Scott Fitzgerald, The Great Gatsby"
+rowHeight: 340
 
 # ── How to add photos ──────────────────────────────────────────────────────
 # Drop image files into assets/photos/ and add entries below.
