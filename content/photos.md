@@ -1,7 +1,6 @@
 ---
 title: photos
 type: photos
-rowHeight: 340
 
 # ── How to add photos ──────────────────────────────────────────────────────
 # Drop image files into assets/photos/ and add entries below.
@@ -19,8 +18,8 @@ rowHeight: 340
 #         - src: photos/bench.jpg
 #           caption: "Lodhi Gardens"
 #
-# rowHeight controls the target row height in pixels (default 210).
-# Photos maintain their natural aspect ratios — nothing is cropped.
+# Photos are shown as round "petals", up to 8 per flower, in list order
+# (thumbnails are square-cropped; the lightbox shows the full photo).
 # Hugo generates optimised WebP variants automatically at build time.
 # ──────────────────────────────────────────────────────────────────────────
 

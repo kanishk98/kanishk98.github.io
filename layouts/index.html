@@ -1,10 +1,80 @@
+{{/*
+  Homepage: one timeline mixing blog posts and notes, newest first, grouped by year.
+  - Posts come from the "post" section; notes from data/tweets.yaml.
+  - Each entry becomes a dict with a common shape so both kinds sort together. "ts"
+    (Unix seconds) is the sort key, because sorting ints is unambiguous.
+  - Notes are shown in full with their full timestamp (date, plus time on a second
+    line); the year comes from the group heading. Posts show the date only, since
+    their front-matter times are all midnight placeholders.
+*/}}
 {{ define "main" }}
-<ul class="post-list">
-  {{ range (where .Site.RegularPages "Section" "post").ByDate.Reverse }}
-  <li>
-    <span class="post-date">{{ .Date.Format "Jan 2, 2006" }}</span>
-    <a href="{{ .RelPermalink }}">{{ .Title }}</a>
-  </li>
+{{ $items := slice }}
+{{ range where site.RegularPages "Section" "post" }}
+  {{ $items = $items | append (dict
+      "kind" "post" "date" .Date "ts" .Date.Unix "year" .Date.Year
+      "title" .Title "url" .RelPermalink) }}
+{{ end }}
+{{ range hugo.Data.tweets }}
+  {{ $d := time .date }}
+  {{ $items = $items | append (dict
+      "kind" "note" "date" $d "ts" $d.Unix "year" $d.Year "text" .text) }}
+{{ end }}
+{{ $items = sort $items "ts" "desc" }}
+
+{{ $years := slice }}
+{{ range $items }}{{ $years = $years | append .year }}{{ end }}
+{{ $years = uniq $years }}
+
+<div class="timeline">
+  {{ range $years }}
+  {{ $y := . }}
+  <section class="timeline-year">
+    <h2 class="timeline-year-title">{{ $y }}</h2>
+    <ol class="timeline-list">
+      {{ range where $items "year" $y }}
+      <li class="timeline-item timeline-item--{{ .kind }}">
+        {{ if eq .kind "note" }}
+        <time class="timeline-date" datetime="{{ .date.Format "2006-01-02T15:04:05-07:00" }}">
+          {{- .date.Format "Jan 2" -}}
+          <span class="timeline-time">{{ .date.Format "3:04 PM" }}</span>
+        </time>
+        {{ else }}
+        <time class="timeline-date" datetime="{{ .date.Format "2006-01-02" }}">{{ .date.Format "Jan 2" }}</time>
+        {{ end }}
+        <span class="timeline-marker" aria-hidden="true"></span>
+        <div class="timeline-content">
+          {{ if eq .kind "post" }}
+            <a class="timeline-post-title" href="{{ .url }}">{{ .title }}</a>
+          {{ else }}
+            <p class="timeline-note" tabindex="0" aria-expanded="false">{{ .text }}</p>
+          {{ end }}
+        </div>
+      </li>
+      {{ end }}
+    </ol>
+  </section>
   {{ end }}
-</ul>
+</div>
+
+<script>
+/* Phones clip notes to 2 lines (CSS, under .is-clamped). Tap or Enter toggles
+   the full note. The class is only added here, so without JS nothing is hidden. */
+(function () {
+  var tl = document.querySelector('.timeline');
+  if (!tl) return;
+  tl.classList.add('is-clamped');
+  function toggle(note) {
+    var open = note.classList.toggle('is-expanded');
+    note.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  tl.addEventListener('click', function (e) {
+    var note = e.target.closest('.timeline-note');
+    if (note) toggle(note);
+  });
+  tl.addEventListener('keydown', function (e) {
+    var note = e.target.closest && e.target.closest('.timeline-note');
+    if (note && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(note); }
+  });
+})();
+</script>
 {{ end }}

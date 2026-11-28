@@ -5,18 +5,14 @@
   {{ range .Params.sections }}
   <div class="gallery-section">
     {{ with .title }}<h2 class="gallery-section-title">{{ . }}</h2>{{ end }}
-    <div class="gallery-container" data-row-h="{{ default 200 $.Params.rowHeight }}">
-      {{ range .photos }}{{ partial "gal-figure.html" . }}{{ end }}
-    </div>
+    {{ partial "gal-flowers.html" .photos }}
   </div>
   {{ end }}
 
   {{/* Flat list fallback if no sections defined */}}
   {{ if not .Params.sections }}
   {{ with .Params.photos }}
-  <div class="gallery-container" data-row-h="{{ default 200 $.Params.rowHeight }}">
-    {{ range . }}{{ partial "gal-figure.html" . }}{{ end }}
-  </div>
+  {{ partial "gal-flowers.html" . }}
   {{ end }}
   {{ end }}
 
@@ -37,141 +33,28 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
 (function () {
   'use strict';
 
-  const GAP = 3;
+  /* ── Petals ───────────────────────────────────────────────────────── */
 
-  /* ── Justified-gallery layout ─────────────────────────────────────── */
+  // Fade each thumbnail in as it arrives (lazy or cached).
+  document.querySelectorAll('.gal-petal img').forEach(function (img) {
+    function markLoaded() { img.classList.add('gal-img-loaded'); }
+    if (img.complete) {
+      markLoaded();
+    } else {
+      img.addEventListener('load',  markLoaded);
+      img.addEventListener('error', markLoaded);
+    }
+  });
 
-  function layoutContainer(container) {
-    const figs = Array.from(container.querySelectorAll('.gal-fig'));
-    if (!figs.length) return;
-
-    const targetH = parseInt(container.dataset.rowH, 10) || 200;
-    const W = container.clientWidth;
-    if (!W) return;
-
-    // Derive data-ar from build-time data-w / data-h (integer HTML attributes, no load
-    // wait needed). Falls back to naturalWidth for any figure that lacks data-w/h.
-    figs.forEach(function (f) {
-      if (!f.dataset.ar) {
-        const w = parseInt(f.dataset.w, 10);
-        const h = parseInt(f.dataset.h, 10);
-        if (w && h) {
-          f.dataset.ar = (w / h).toFixed(4);
-        } else {
-          const img = f.querySelector('img');
-          if (img && img.naturalWidth && img.naturalHeight) {
-            f.dataset.ar = (img.naturalWidth / img.naturalHeight).toFixed(4);
-          }
-        }
-      }
-    });
-
-    const rows = [];
-    let row = [];
-    let sumAr = 0;
-
-    // Break a row at whichever point leaves its justified height closest to
-    // targetH. (Breaking as soon as a photo "doesn't fit" can leave a short row
-    // that then gets stretched to full width and blown up far past targetH.)
-    figs.forEach(function (f) {
-      const ar = parseFloat(f.dataset.ar) || 1.5;
-      if (row.length > 0) {
-        const hWith    = (W - GAP * row.length) / (sumAr + ar);
-        const hWithout = (W - GAP * (row.length - 1)) / sumAr;
-        if (hWith < targetH && Math.abs(hWithout - targetH) < Math.abs(hWith - targetH)) {
-          rows.push(row);
-          row = [f];
-          sumAr = ar;
-          return;
-        }
-      }
-      row.push(f);
-      sumAr += ar;
-    });
-    if (row.length) rows.push(row);
-
-    rows.forEach(function (r, ri) {
-      const isLast = ri === rows.length - 1;
-      const n = r.length;
-      const gaps = GAP * (n - 1);
-      const totalAr = r.reduce(function (s, f) {
-        return s + (parseFloat(f.dataset.ar) || 1.5);
-      }, 0);
-
-      // Justify each row to the full width — except never stretch the last
-      // row taller than targetH; if it's short, leave it left-aligned instead.
-      let h = (W - gaps) / totalAr;
-      if (isLast) h = Math.min(h, targetH);
-      r.forEach(function (f) {
-        const ar = parseFloat(f.dataset.ar) || 1.5;
-        f.style.width  = (ar * h).toFixed(1) + 'px';
-        f.style.height = h.toFixed(1) + 'px';
-        f.style.flexGrow = '0';
-      });
-    });
-  }
-
-  function initContainers() {
-    document.querySelectorAll('.gallery-container').forEach(function (container) {
-      // data-ar is known at build time, so layout is immediate — no load wait needed.
-      layoutContainer(container);
-      container.classList.add('is-ready');
-
-      // Fade each image in as it arrives (lazy or cached).
-      container.querySelectorAll('img').forEach(function (img) {
-        function markLoaded() { img.classList.add('gal-img-loaded'); }
-        if (img.complete) {
-          markLoaded();
-        } else {
-          img.addEventListener('load',  markLoaded);
-          img.addEventListener('error', markLoaded);
-        }
-      });
-    });
-  }
-
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initContainers);
-  } else {
-    initContainers();
-  }
-
-  // Re-layout whenever a container's width changes — not just on window resize.
-  // A late-loading web font can make the page taller and add a scrollbar, which
-  // narrows the container without firing a window 'resize' event.
-  var raf;
-  function scheduleLayoutAll() {
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(function () {
-      document.querySelectorAll('.gallery-container').forEach(layoutContainer);
-    });
-  }
-
-  if ('ResizeObserver' in window) {
-    var lastW = new WeakMap();
-    var ro = new ResizeObserver(function (entries) {
-      var changed = false;
+  // Touch screens have no hover, so a petal grows slightly while it passes
+  // through the middle band of the screen as you scroll, then shrinks back.
+  if (window.matchMedia('(hover: none)').matches && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(function (entries) {
       entries.forEach(function (e) {
-        var w = e.target.clientWidth;
-        // Ignore height-only changes (our own layout changes the height).
-        if (lastW.get(e.target) !== w) {
-          lastW.set(e.target, w);
-          changed = true;
-        }
+        e.target.classList.toggle('is-centered', e.isIntersecting);
       });
-      if (changed) scheduleLayoutAll();
-    });
-    document.querySelectorAll('.gallery-container').forEach(function (c) {
-      lastW.set(c, c.clientWidth);
-      ro.observe(c);
-    });
-  } else {
-    window.addEventListener('resize', scheduleLayoutAll);
-  }
-
-  // Belt and braces: re-layout once all web fonts have finished loading.
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(scheduleLayoutAll);
+    }, { rootMargin: '-40% 0px -40% 0px', threshold: 0 });
+    document.querySelectorAll('.gal-petal').forEach(function (p) { io.observe(p); });
   }
 
   /* ── PhotoSwipe lightbox ──────────────────────────────────────────── */
@@ -251,9 +134,14 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
   lightbox.init();
 
   allFigs.forEach(function (fig, i) {
-    fig.addEventListener('click', function () {
+    function open() {
       lightbox.options.dataSource = buildDataSource();
       lightbox.loadAndOpen(i);
+    }
+    fig.addEventListener('click', open);
+    // Petals are focusable (tabindex=0, role=button): Enter/Space opens too.
+    fig.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
     });
   });
 }());

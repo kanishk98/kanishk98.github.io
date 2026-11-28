@@ -1,0 +1,28 @@
+{{/*
+  Lays a list of photos out as "flowers": each photo is a circular petal, and
+  up to 8 petals ring an open centre (like the iOS Photos icon).
+  - Photos are spread evenly across flowers (17 photos -> 6+6+5, not 8+8+1),
+    so no flower ends up with a lonely petal or two.
+  - Each petal gets --i (its index); each flower gets --n (its petal count).
+    The CSS turns those into an angle, so any count from 1 to 8 forms a ring.
+  - Flowers are plain boxes in a wrapping flex row, so they reflow at any width.
+  Context: a slice of photo maps (see gal-figure.html).
+*/}}
+{{ $photos := . }}
+{{ $count := len $photos }}
+{{ if $count }}
+  {{ $maxPer := 8 }}
+  {{ $nFlowers := int (math.Ceil (div (float $count) $maxPer)) }}
+  {{ $per := int (math.Ceil (div (float $count) $nFlowers)) }}
+  <div class="gallery-flowers">
+    {{ range $f := seq 0 (sub $nFlowers 1) }}
+      {{ $group := first $per (after (mul $f $per) $photos) }}
+      {{ $n := len $group }}
+      {{ if $n }}
+      <div class="gal-flower{{ if eq $n 1 }} gal-flower--single{{ end }}" style="--n: {{ $n }}">
+        {{ range $i, $p := $group }}{{ partial "gal-figure.html" (dict "photo" $p "i" $i) }}{{ end }}
+      </div>
+      {{ end }}
+    {{ end }}
+  </div>
+{{ end }}

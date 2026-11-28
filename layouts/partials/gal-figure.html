@@ -1,23 +1,27 @@
 {{/*
   Renders one justified-gallery figure with Hugo-processed images.
   Context: a single photo map with keys:
-    .src      – path relative to Hugo's assets/ dir (e.g. "photos/bench.jpg")
-    .caption  – optional caption string
-    .ar       – optional aspect-ratio override (rarely needed; derived from image if absent)
+    .photo    – a photo map: .src (path relative to Hugo's assets/ dir, e.g.
+                "photos/bench.jpg") and optional .caption
+    .i        – the photo's petal index within its flower (see gal-flowers.html)
+  The caption is shown in the lightbox, not on the petal.
 */}}
-{{ $orig := resources.Get .src }}
+{{ $photo := .photo }}
+{{ $i := .i }}
+{{ $orig := resources.Get $photo.src }}
 {{ if not $orig }}
-  {{ errorf "gal-figure: image not found in assets/: %q — place it in assets/ and use a relative path (e.g. photos/bench.jpg)" .src }}
+  {{ errorf "gal-figure: image not found in assets/: %q — place it in assets/ and use a relative path (e.g. photos/bench.jpg)" $photo.src }}
 {{ end }}
 
-{{/* Thumbnail: max 1200×1200, WebP at q80. Served in the gallery grid. */}}
-{{ $thumb := $orig.Fit "1200x1200 webp q80" }}
+{{/* Thumbnail: 480×480 square crop (smart-cropped to the interesting part), WebP
+     at q80. Petals are at most ~160px wide, so this is sharp at 2-3x density. */}}
+{{ $thumb := $orig.Fill "480x480 Smart webp q80" }}
 
 {{/* Full: max 2400×2400, WebP at q85. Served in the lightbox. */}}
 {{ $full := $orig.Fit "2400x2400 webp q85" }}
 
 {{/* LQIP: 40-px-wide WebP at q40 → base64-inlined as background. No extra request. */}}
-{{ $lqip := $orig.Fit "40x40 webp q40" }}
+{{ $lqip := $orig.Fill "40x40 Smart webp q40" }}
 {{ $lqipB64 := $lqip.Content | base64Encode }}
 
 {{/*
@@ -25,18 +29,20 @@
   The JS computes the aspect ratio from these at layout time — no Hugo float math needed,
   and no dependency on naturalWidth (images don't need to be loaded first).
 */}}
-<figure class="gal-fig"
+<figure class="gal-fig gal-petal"
   data-src="{{ $full.RelPermalink }}"
-  data-caption="{{ .caption }}"
+  data-caption="{{ $photo.caption }}"
   data-w="{{ $full.Width }}"
   data-h="{{ $full.Height }}"
-  style="background-image:url('data:{{ $lqip.MediaType.String }};base64,{{ $lqipB64 }}')">
+  tabindex="0"
+  role="button"
+  aria-label="{{ with $photo.caption }}{{ . }} (open photo){{ else }}Open photo{{ end }}"
+  style="--i: {{ $i }}; background-image:url('data:{{ $lqip.MediaType.String }};base64,{{ $lqipB64 }}')">
   <img
     src="{{ $thumb.RelPermalink }}"
     width="{{ $thumb.Width }}"
     height="{{ $thumb.Height }}"
-    alt="{{ .caption }}"
+    alt="{{ $photo.caption }}"
     loading="lazy"
     decoding="async">
-  {{ with .caption }}<figcaption>{{ . }}</figcaption>{{ end }}
 </figure>
