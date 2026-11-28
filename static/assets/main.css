@@ -24,7 +24,7 @@
 /* ---- Base / Reset ---- */
 /* Root text size for the whole site (phones and desktop). Every font size and
    most spacing is in rem/em, so this one value scales them all. The few fixed
-   pixel sizes (.container, .about-fig, the photo flowers)
+   pixel sizes (.container, .about-fig, the photo grid)
    were tuned separately and don't follow it. A percentage, not px, so readers'
    own font-size settings still apply. */
 html {
@@ -55,9 +55,18 @@ body {
 }
 
 .container {
-    max-width: 1280px; /* 1600px x 0.8 */
+    /* --gutter is the side padding, kept at every window width. max-width adds
+       it back so wide screens still get 1280px of content. */
+    --gutter: 4rem;
+    max-width: calc(1280px + 2 * var(--gutter));
     margin: 0 auto;
-    padding: 0 1.25rem;
+    padding: 0 var(--gutter);
+}
+
+@media (max-width: 599px) {
+    .container {
+        --gutter: 1.5rem;
+    }
 }
 
 a {
@@ -309,7 +318,8 @@ nav.nav a.nav-link--center {
     border-radius: 50%;
 }
 
-.timeline-post-title {
+.timeline-post-title,
+.notfound-home {
     color: var(--link-color);
 
     /* Casual highlighter swipe: a band over the lower part of the letters with
@@ -341,7 +351,8 @@ nav.nav a.nav-link--center {
     box-decoration-break: clone;
 }
 
-.timeline-post-title:hover {
+.timeline-post-title:hover,
+.notfound-home:hover {
     color: var(--link-hover);
 }
 
@@ -370,6 +381,48 @@ nav.nav a.nav-link--center {
         line-clamp: none;
         overflow: visible;
     }
+}
+
+/* ---- 404 page (layouts/404.html) ---- */
+/* "take me home" shares the highlighter swipe with .timeline-post-title. */
+.notfound {
+    text-align: center;
+    padding: 1rem 0 4rem;
+}
+
+.notfound-balloon {
+    color: var(--text-secondary);
+    width: 6rem;
+    height: auto;
+    animation: notfound-drift 6s ease-in-out infinite;
+}
+
+@keyframes notfound-drift {
+    0%,
+    100% {
+        transform: translate(0, 0) rotate(-4deg);
+    }
+    50% {
+        transform: translate(0.6rem, -0.9rem) rotate(4deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .notfound-balloon {
+        animation: none;
+    }
+}
+
+.notfound-code {
+    font-size: 3rem;
+    line-height: 2.6; /* NewFont's 230% glyphs: same rule as headings */
+    margin: 0;
+}
+
+.notfound-text {
+    color: var(--text-secondary);
+    max-width: 32rem;
+    margin: 0 auto 1.5rem;
 }
 
 /* ---- Single post ---- */
@@ -429,31 +482,27 @@ article ol {
     margin: 1.5rem 0 0.6rem;
 }
 
-/* ---- Photo flowers (layouts/partials/gal-flowers.html) ---- */
+/* ---- Photo grid ---- */
 /*
-  - Each flower is a square box; its petals are circular photos ringed around an
-    open centre, overlapping a little like the iOS Photos icon.
-  - Geometry, all relative to the flower's width F: petal diameter d = 36% of F;
-    each petal is pushed out from the centre by 88.9% of its own size (0.32F), so
-    its outer edge lands exactly on the flower's edge (0.32F + 0.18F = 0.5F).
-  - The angle is --i / --n of a full turn, set per petal/flower in the HTML. The
-    second rotate() undoes the first, so photos stay upright.
-  - Flowers sit in a wrapping, centred flex row: two or three side by side on
-    desktop, one per row on phones. Nothing is computed in JS.
-  - Growth uses the standalone `scale` property so it doesn't fight `transform`.
+  - Every tile is the same size square (thumbnails are square crops; the
+    lightbox shows the full photo), so the grid just adds or drops columns as
+    the window changes: auto-fill packs in as many columns as fit at the
+    minimum width, and 1fr stretches them to fill the row exactly.
+  - Minimum tile width: 140px on phones (2 columns on an iPhone), 200px on
+    larger screens. Pure CSS: no JS layout.
+  - Growth uses the standalone `scale` property.
 */
-.gallery-flowers {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 3rem 4rem;
-    padding: 1rem 0 2rem;
+.gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 6px;
+    padding: 0.5rem 0 2rem;
 }
 
-.gal-flower {
-    position: relative;
-    width: min(100%, 440px);
-    aspect-ratio: 1;
+@media (min-width: 600px) {
+    .gallery-grid {
+        grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    }
 }
 
 .gal-fig {
@@ -466,32 +515,13 @@ article ol {
     background-position: center;
 }
 
-.gal-petal {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 36%;
+.gal-tile {
+    position: relative;
     aspect-ratio: 1;
-    margin: -18% 0 0 -18%; /* % of the flower's width: centres the petal */
-    border-radius: 50%;
-    transform:
-        rotate(calc(var(--i) * 360deg / var(--n)))
-        translateY(-88.9%)
-        rotate(calc(var(--i) * -360deg / var(--n)));
-    /* A ring in the page colour separates overlapping petals. */
-    box-shadow:
-        0 0 0 3px var(--bg-primary),
-        0 4px 14px rgba(0, 0, 0, 0.16);
+    border-radius: 4px;
     transition:
-        scale 0.25s ease,
-        box-shadow 0.25s ease;
-}
-
-/* A flower with a single photo: one bigger circle in the middle. */
-.gal-flower--single .gal-petal {
-    width: 60%;
-    margin: -30% 0 0 -30%;
-    transform: none;
+        scale 0.2s ease,
+        box-shadow 0.2s ease;
 }
 
 .gal-fig img {
@@ -509,20 +539,18 @@ article ol {
     opacity: 1;
 }
 
-/* Desktop: grow on hover (and keyboard focus), and come to the front. */
+/* Desktop: grow a little on hover, above its neighbours. */
 @media (hover: hover) {
-    .gal-petal:hover {
-        scale: 1.12;
-        z-index: 20;
-        box-shadow:
-            0 0 0 3px var(--bg-primary),
-            0 10px 26px rgba(0, 0, 0, 0.25);
+    .gal-tile:hover {
+        scale: 1.05;
+        z-index: 2;
+        box-shadow: 0 8px 22px rgba(0, 0, 0, 0.22);
     }
 }
 
-.gal-petal:focus-visible {
-    scale: 1.12;
-    z-index: 20;
+.gal-tile:focus-visible {
+    scale: 1.05;
+    z-index: 2;
     outline: 2px solid var(--link-color);
     outline-offset: 3px;
 }
@@ -530,14 +558,14 @@ article ol {
 /* Touch screens: grow a little while passing the middle of the screen as you
    scroll (JS toggles .is-centered), then shrink back. */
 @media (hover: none) {
-    .gal-petal.is-centered {
-        scale: 1.06;
-        z-index: 20;
+    .gal-tile.is-centered {
+        scale: 1.04;
+        z-index: 2;
     }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .gal-petal {
+    .gal-tile {
         transition: none;
     }
 }

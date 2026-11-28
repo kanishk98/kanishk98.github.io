@@ -5,14 +5,18 @@
   {{ range .Params.sections }}
   <div class="gallery-section">
     {{ with .title }}<h2 class="gallery-section-title">{{ . }}</h2>{{ end }}
-    {{ partial "gal-flowers.html" .photos }}
+    <div class="gallery-grid">
+      {{ range .photos }}{{ partial "gal-figure.html" . }}{{ end }}
+    </div>
   </div>
   {{ end }}
 
   {{/* Flat list fallback if no sections defined */}}
   {{ if not .Params.sections }}
   {{ with .Params.photos }}
-  {{ partial "gal-flowers.html" . }}
+  <div class="gallery-grid">
+    {{ range . }}{{ partial "gal-figure.html" . }}{{ end }}
+  </div>
   {{ end }}
   {{ end }}
 
@@ -33,10 +37,10 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
 (function () {
   'use strict';
 
-  /* ── Petals ───────────────────────────────────────────────────────── */
+  /* ── Tiles ───────────────────────────────────────────────────────── */
 
   // Fade each thumbnail in as it arrives (lazy or cached).
-  document.querySelectorAll('.gal-petal img').forEach(function (img) {
+  document.querySelectorAll('.gal-tile img').forEach(function (img) {
     function markLoaded() { img.classList.add('gal-img-loaded'); }
     if (img.complete) {
       markLoaded();
@@ -46,7 +50,7 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
     }
   });
 
-  // Touch screens have no hover, so a petal grows slightly while it passes
+  // Touch screens have no hover, so a tile grows slightly while it passes
   // through the middle band of the screen as you scroll, then shrinks back.
   if (window.matchMedia('(hover: none)').matches && 'IntersectionObserver' in window) {
     const io = new IntersectionObserver(function (entries) {
@@ -54,7 +58,7 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
         e.target.classList.toggle('is-centered', e.isIntersecting);
       });
     }, { rootMargin: '-40% 0px -40% 0px', threshold: 0 });
-    document.querySelectorAll('.gal-petal').forEach(function (p) { io.observe(p); });
+    document.querySelectorAll('.gal-tile').forEach(function (p) { io.observe(p); });
   }
 
   /* ── PhotoSwipe lightbox ──────────────────────────────────────────── */
@@ -139,7 +143,7 @@ import PhotoSwipeLightbox from '/assets/photoswipe/photoswipe-lightbox.esm.min.j
       lightbox.loadAndOpen(i);
     }
     fig.addEventListener('click', open);
-    // Petals are focusable (tabindex=0, role=button): Enter/Space opens too.
+    // Tiles are focusable (tabindex=0, role=button): Enter/Space opens too.
     fig.addEventListener('keydown', function (e) {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
     });

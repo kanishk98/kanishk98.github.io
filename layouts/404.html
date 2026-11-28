@@ -1,0 +1,24 @@
+{{/*
+  404 page. Hugo builds this to /404.html, which GitHub Pages serves for any
+  missing URL. The header (partials/header.html) shows a "lost" title and a
+  home link for this page kind.
+  - The balloon is an inline SVG drawn with currentColor, so it matches the text
+    and needs no extra request. It drifts gently (CSS), unless the reader has
+    "reduce motion" turned on.
+*/}}
+{{ define "main" }}
+<section class="notfound">
+  <svg class="notfound-balloon" viewBox="0 0 120 200" width="120" height="200" aria-hidden="true">
+    <g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M60 12 C 30 12, 18 40, 22 64 C 26 88, 46 104, 60 110 C 74 104, 94 88, 98 64 C 102 40, 90 12, 60 12 Z"/>
+      <path d="M44 34 C 38 42, 36 52, 38 60" stroke-width="2.5" opacity="0.6"/>
+      <path d="M55 110 L 60 118 L 65 110"/>
+      <path d="M60 118 C 52 134, 70 146, 60 160 C 52 172, 66 182, 58 196"/>
+    </g>
+  </svg>
+
+  <p class="notfound-code">404</p>
+  <p class="notfound-text">This page floated off somewhere. Maybe it was never real. Maybe it was, and maybe you're the one that's not real.</p>
+  <p><a class="notfound-home" href="{{ "/" | relURL }}">take me home</a></p>
+</section>
+{{ end }}

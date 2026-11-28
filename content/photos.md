@@ -18,7 +18,7 @@ type: photos
 #         - src: photos/bench.jpg
 #           caption: "Lodhi Gardens"
 #
-# Photos are shown as round "petals", up to 8 per flower, in list order
+# Photos are shown as a grid of equal squares, in list order
 # (thumbnails are square-cropped; the lightbox shows the full photo).
 # Hugo generates optimised WebP variants automatically at build time.
 # ──────────────────────────────────────────────────────────────────────────

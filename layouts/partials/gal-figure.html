@@ -1,20 +1,18 @@
 {{/*
   Renders one justified-gallery figure with Hugo-processed images.
   Context: a single photo map with keys:
-    .photo    – a photo map: .src (path relative to Hugo's assets/ dir, e.g.
-                "photos/bench.jpg") and optional .caption
-    .i        – the photo's petal index within its flower (see gal-flowers.html)
-  The caption is shown in the lightbox, not on the petal.
+    .src      – path relative to Hugo's assets/ dir (e.g. "photos/bench.jpg")
+    .caption  – optional caption string, shown in the lightbox
+  Tiles are square crops; the lightbox shows the full photo.
 */}}
-{{ $photo := .photo }}
-{{ $i := .i }}
+{{ $photo := . }}
 {{ $orig := resources.Get $photo.src }}
 {{ if not $orig }}
   {{ errorf "gal-figure: image not found in assets/: %q — place it in assets/ and use a relative path (e.g. photos/bench.jpg)" $photo.src }}
 {{ end }}
 
 {{/* Thumbnail: 480×480 square crop (smart-cropped to the interesting part), WebP
-     at q80. Petals are at most ~160px wide, so this is sharp at 2-3x density. */}}
+     at q80. Tiles are ~150-220px wide, so this is sharp at 2-3x density. */}}
 {{ $thumb := $orig.Fill "480x480 Smart webp q80" }}
 
 {{/* Full: max 2400×2400, WebP at q85. Served in the lightbox. */}}
@@ -29,7 +27,7 @@
   The JS computes the aspect ratio from these at layout time — no Hugo float math needed,
   and no dependency on naturalWidth (images don't need to be loaded first).
 */}}
-<figure class="gal-fig gal-petal"
+<figure class="gal-fig gal-tile"
   data-src="{{ $full.RelPermalink }}"
   data-caption="{{ $photo.caption }}"
   data-w="{{ $full.Width }}"
@@ -37,7 +35,7 @@
   tabindex="0"
   role="button"
   aria-label="{{ with $photo.caption }}{{ . }} (open photo){{ else }}Open photo{{ end }}"
-  style="--i: {{ $i }}; background-image:url('data:{{ $lqip.MediaType.String }};base64,{{ $lqipB64 }}')">
+  style="background-image:url('data:{{ $lqip.MediaType.String }};base64,{{ $lqipB64 }}')">
   <img
     src="{{ $thumb.RelPermalink }}"
     width="{{ $thumb.Width }}"
