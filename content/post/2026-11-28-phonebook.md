@@ -18,7 +18,7 @@ address:
 dehradun, no matter where he actually chooses to live
 
 note:
-loud and fun and brash. does not give a singular damn about other people's opinions, which makes things relatively straightforward for him and is probably how we all should live. routinely terrifies me when he's at the wheel. will always make it a point to come home when i visit. difficult to classify what he says; it is usually a creative blend of the truth and total fabrication.
+loud and fun and brash. does not give a singular damn about other people's opinions, which makes things relatively straightforward for him and is probably how we all should live. routinely terrifies me when he's at the wheel. will always make it a point to come home when i visit.
 
 B
 
@@ -40,7 +40,7 @@ address:
 delhi, forever, regardless of whatever she says about moving out
 
 note:
-fun. a classic "adult" friend in that we always talk about meeting, and never do. i do think we've grown distant now. likes puppies and will always stop to say hello to hilariously clueless babies. good human.
+fun. a classic "adult" friend in that we always talk about meeting, and never do. i do think we've grown distant now, which is also very grown-up of us. likes puppies and will always stop to say hello to hilariously clueless babies. good human.
 
 D
 
@@ -73,7 +73,9 @@ address:
 bangalore (probably still dreams of south delhi)
 
 note:
-i'm not sure what's okay for me to say here. calls doon dehra instead, which is very weird. it does sound kinder, though. hmmm. typical.
+hmmmmmmm.
+
+i suppose one thing i can say is that she calls doon dehra instead, which is very weird. for reasons i can't explain, it does sound kinder somehow. typical.
 
 G
 
@@ -84,5 +86,5 @@ address:
 bangalore, reluctantly
 
 note:
-gullible as hell, and _boy_ do i exploit it; it's just funny to see him believe some random obscure historical "fact" i made up. only thing he loves more than effin java is lebron james. model for social isolation and cutting down on online presence; i think his biggest dream in life is to disappear into the mountains and think about the 2016 NBA finals for the rest of his life.
+gullible as hell, and _boy_ do i exploit it; it's just funny to see him believe some random obscure historical "fact" i made up. model for social isolation and cutting down on online presence; i think his biggest dream is to disappear into a mountain range and think about the 2016 NBA finals for the rest of his life.
 {{< /phonebook >}}
