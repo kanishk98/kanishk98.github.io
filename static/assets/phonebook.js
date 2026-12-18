@@ -167,9 +167,11 @@
     var step = stagger == null ? 90 : stagger;
     var m = turning.length;
     var dur = leaves[0] ? parseFloat(getComputedStyle(leaves[0].el).transitionDuration) * 1000 || 750 : 750;
-    // A stack going over as one (shutting, reopening), or a page let go
-    // mid-drag: the script turns these frame by frame, see turn().
-    var scripted = !instant && m > 0 && step === 0;
+    // A page let go mid-drag: the script carries it on frame by frame from
+    // where the finger left it, see turn(). Everything else, a stack shutting
+    // as one included, is a CSS transition, which Safari runs off the main
+    // thread (turned by script, shutting was janky on iPhones).
+    var scripted = !instant && m > 0 && turnFrom != null;
     var fwdTurn = m > 0 && turning[0] < f; // forwards: going over to the left
 
     leaves.forEach(function (l, i) {
@@ -192,10 +194,11 @@
       // A stack turning together: until a leaf passes upright, the one leading
       // (the top of the pile it leaves) stays on top; past upright the order
       // reverses, as they land on the other pile. (Paint order is z-index,
-      // not depth, see .pb-leaf. Staggered turns are rare; with this easing
-      // a leaf is upright about 38% of the way through.)
+      // not depth, see .pb-leaf. With this easing a leaf is upright 38% of
+      // the way through. Shutting turns the whole stack with no stagger, so
+      // they all swap at once.)
       l.el.style.zIndex = 1000 + m - k;
-      if (m > 1 && step > 0) {
+      if (m > 1) {
         l.zTimer = setTimeout(function () { l.el.style.zIndex = 1000 + k; }, k * step + dur * 0.38);
       }
       l.el.style.transitionDelay = (k * step) + 'ms';
@@ -270,13 +273,15 @@
   }
 
   function setInert(node, on) {
+    // every face is set on every turn; only touch the ones that change
+    if (node.hasAttribute('inert') === on) return;
     if (on) { node.setAttribute('inert', ''); node.setAttribute('aria-hidden', 'true'); }
     else { node.removeAttribute('inert'); node.removeAttribute('aria-hidden'); }
   }
 
   /* ---- Turning by script ----
-     A stack going over as one (shutting) and a page let go mid-drag are
-     turned frame by frame from one clock, which sets, in the same frame:
+     A page dragged, while it follows the finger and once let go, is turned
+     frame by frame from one clock, which sets, in the same frame:
      - each leaf's angle (the same easing as the CSS turn);
      - and the paint order, swapped exactly as the stack passes edge-on, so
        no inside face (the last page's blank back, the endpaper) ever shows

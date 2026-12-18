@@ -3,5 +3,6 @@
 <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} &middot; {{ .Site.Title }}{{ end }}</title>
 <link rel="preload" href="{{ "fonts/NewFont-Regular.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ "assets/main.css" | relURL }}">
+{{ if .HasShortcode "phonebook" }}<link rel="stylesheet" href="{{ "assets/phonebook.css" | relURL }}">{{ end }}
 {{ if eq .Type "photos" }}<link rel="stylesheet" href="{{ "assets/photoswipe/photoswipe.css" | relURL }}">{{ end }}
 <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" href="{{ "index.xml" | absURL }}">

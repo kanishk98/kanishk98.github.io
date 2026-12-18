@@ -1,0 +1,1009 @@
+/* ---- Phonebook (layouts/shortcodes/phonebook.html + assets/phonebook.js) ---- */
+/*
+  An old pocket address book: deep red cloth cover rubbed pale at the corners,
+  yellowed ruled pages with a red margin, labels printed in the margin and the
+  entries handwritten (not quite) on the rules, in whatever pen was around.
+  - Without JS (.phonebook without .is-book) the pages stack as paper cards.
+  - With JS the pages are bound into leaves that turn in 3D: a two-page spread
+    when there is room, one page at a time on phones. JS sets --pw (page
+    width) and --ph (page height, fitted to the longest entry).
+  - The ruling is drawn at the text line height (--lh). Each entry then
+    drifts off it a little (--tilt, --drift) because nobody writes straight.
+  - Charm, per entry (.pb-n0 …): a coffee blot on C, a pen-test scribble on
+    B, a pencil smudge and the stub of a torn-out page on D, a doodle on E.
+    The textures are inline SVG noise, so no image files.
+*/
+.phonebook {
+    --tex-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .45 0 0 0 0 .38 0 0 0 0 .25 0 0 0 .12 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    --tex-mottle: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='420'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.012' numOctaves='3' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55 0 0 0 0 .42 0 0 0 0 .24 .3 0 0 0 -.13'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+    --tex-foxing: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.13' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .32 0 0 0 0 .12 12 0 0 0 -8.6'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='.28'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3C/svg%3E");
+    --tex-scribble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 40'%3E%3Cpath d='M4 28c8-14 14-18 16-10s-8 14-4 6 14-22 20-12-6 16 0 8 14-20 22-12-4 14 2 9 16-18 24-10-2 11 6 6 10-9 20-8' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --tex-swoosh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 14'%3E%3Cpath d='M3 9c20-4 52-7 92-5M8 12c18-3 40-4 60-3' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E");
+    --tex-spiral: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'%3E%3Cpath d='M30 30c2-2 4 1 2 4s-8 2-8-4 7-10 12-7 7 11 1 15-16 3-17-7 9-17 18-15 14 9 13 18' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+
+.phonebook {
+    --fs: 0.84rem;
+    --lh: calc(var(--fs) * 2.45);
+    --margin-col: 5rem;
+    --pad-x: 0.9rem;
+    --paper: #f8f5ec;
+    --paper-back: #f4f0e5;
+    --paper-under: #e4ddcc;
+    --rule: rgba(88, 122, 168, 0.26);
+    --margin-red: rgba(196, 82, 70, 0.42);
+    --print: #8b8473;
+    --cloth: #6b1619; /* deep red bookcloth */
+    --ribbon: #d9a93a;
+    --ink: #22377d;
+    --tilt: 0deg;
+    --drift: 0px;
+    /* bookcloth, rubbed pale at the corners: shared by both boards */
+    --cloth-layers:
+        radial-gradient(circle at 0 0, rgba(225, 220, 205, 0.34), transparent 2.4rem),
+        radial-gradient(circle at 100% 0, rgba(225, 220, 205, 0.3), transparent 2rem),
+        radial-gradient(circle at 100% 100%, rgba(225, 220, 205, 0.4), transparent 2.8rem),
+        radial-gradient(circle at 0 100%, rgba(225, 220, 205, 0.26), transparent 2rem),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.035 .09' numOctaves='3' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 4 0 0 0 -2.75'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='.1'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E"),
+        repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 3px),
+        repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.09) 0 1px, transparent 1px 3px),
+        linear-gradient(160deg, rgba(255, 255, 255, 0.08), rgba(0, 0, 0, 0.14));
+    --cloth-sizes: auto, auto, auto, auto, 260px 260px, auto, auto, auto;
+
+    margin: 3rem 0 4rem;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* The rules are 1px lines repeating every --lh. At a fractional --lh a
+   flat page and a page tilted mid-turn round them to pixels differently, so
+   a rule visibly jumped as each page landed. Whole pixels keep every rule
+   on a pixel boundary either way. */
+@supports (width: round(1.5px, 1px)) {
+    .phonebook {
+        --lh: round(calc(var(--fs) * 2.45), 1px);
+        --rule-shift: round(calc(var(--fs) * 0.18), 1px);
+    }
+}
+
+@media (min-width: 900px) {
+    .phonebook {
+        --fs: 0.98rem;
+        --margin-col: 6.4rem;
+        --pad-x: 1.5rem;
+    }
+}
+
+/* Pens: blue ballpoint, black gel, blue-black fountain pen, red pencil. */
+.pb-ink-0 { --ink: #263c86; }
+.pb-ink-1 { --ink: #1f1d22; }
+.pb-ink-2 { --ink: #24384f; }
+.pb-ink-3 { --ink: #b0443b; }
+.pb-n6 { --ink: #263c86; } /* G: same blue biro as A */
+
+/* Whatever pen was near the phone: a fine nib one year, a fat felt-tip the
+   next. --nib is the entry's pen, the same all through the entry. */
+.pb-n0 { --nib: 0.3px; }
+.pb-n1 { --nib: 1px; }
+.pb-n2 { --nib: 0px; } /* fine liner */
+.pb-n3 { --nib: 0.2px; } /* pencil */
+.pb-n4 { --nib: 1.25px; } /* felt tip */
+.pb-n5 { --nib: 0px; }
+.pb-n6 { --nib: 0.65px; }
+
+/* Nobody writes straight. */
+.pb-n0 { --tilt: -0.5deg; --drift: 1px; }
+.pb-n1 { --tilt: 0.6deg; --drift: -2px; }
+.pb-n2 { --tilt: -0.3deg; --drift: 4px; }
+.pb-n3 { --tilt: 0.9deg; --drift: 0px; }
+.pb-n4 { --tilt: -0.8deg; --drift: 3px; }
+.pb-n5 { --tilt: 0.35deg; --drift: -1px; }
+.pb-n6 { --tilt: -0.55deg; --drift: 2px; }
+
+/* ---- A single page ---- */
+.pb-page {
+    position: relative;
+    background-color: var(--paper);
+    background-image:
+        /* red double margin line */
+        linear-gradient(
+            to right,
+            transparent calc(var(--pad-x) + var(--margin-col) - 4px),
+            var(--margin-red) calc(var(--pad-x) + var(--margin-col) - 4px),
+            var(--margin-red) calc(var(--pad-x) + var(--margin-col) - 3px),
+            transparent calc(var(--pad-x) + var(--margin-col) - 3px),
+            transparent calc(var(--pad-x) + var(--margin-col) - 1px),
+            var(--margin-red) calc(var(--pad-x) + var(--margin-col) - 1px),
+            var(--margin-red) calc(var(--pad-x) + var(--margin-col)),
+            transparent calc(var(--pad-x) + var(--margin-col))
+        ),
+        /* no rules in the printed header band */
+        linear-gradient(to bottom, var(--sheet) 0 calc(var(--lh) * 2), transparent 0),
+        /* blue rules, one per text line */
+        repeating-linear-gradient(
+            to bottom,
+            transparent 0,
+            transparent calc(var(--lh) - 1px),
+            var(--rule) calc(var(--lh) - 1px),
+            var(--rule) var(--lh)
+        );
+    background-position: 0 0, 0 0, 0 var(--rule-shift, 0.18em);
+    --sheet: var(--paper);
+    color: var(--ink);
+    font-size: var(--fs);
+    line-height: var(--lh);
+    padding: 0 var(--pad-x) var(--lh);
+    overflow: hidden;
+}
+
+/* Age: grain, uneven yellowing, foxing, browned edges, and the grubby
+   bottom corner where a thumb turns the pages. */
+.pb-page::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background-image:
+        radial-gradient(ellipse 60% 40% at 100% 100%, rgba(110, 85, 50, 0.08), transparent 70%),
+        radial-gradient(ellipse 75% 70% at 50% 45%, transparent 62%, rgba(150, 112, 52, 0.07) 100%),
+        var(--tex-foxing),
+        var(--tex-mottle),
+        var(--tex-grain);
+    background-size: auto, auto, 300px 300px, 420px 420px, 160px 160px;
+    background-position: 0 0, 0 0, var(--fox-pos, 0 0), var(--mottle-pos, 0 0), 0 0;
+}
+
+.pb-n1 { --fox-pos: 120px 40px; --mottle-pos: 200px 90px; }
+.pb-n2 { --fox-pos: 60px 210px; --mottle-pos: 40px 300px; }
+.pb-n3 { --fox-pos: 230px 120px; --mottle-pos: 310px 10px; }
+.pb-n4 { --fox-pos: 10px 90px; --mottle-pos: 150px 220px; }
+.pb-n5 { --fox-pos: 180px 260px; --mottle-pos: 260px 160px; }
+.pb-n6 { --fox-pos: 90px 150px; --mottle-pos: 80px 60px; }
+
+.pb-back > .pb-page::before {
+    background-image:
+        radial-gradient(ellipse 60% 40% at 0% 100%, rgba(110, 85, 50, 0.08), transparent 70%),
+        radial-gradient(ellipse 75% 70% at 50% 45%, transparent 62%, rgba(150, 112, 52, 0.07) 100%),
+        var(--tex-foxing),
+        var(--tex-mottle),
+        var(--tex-grain);
+}
+
+.pb-inner {
+    position: relative;
+    z-index: 1; /* writing sits above the paper's age */
+}
+
+/* Printed header band, two lines tall, with a faded double rule. */
+.pb-head {
+    position: relative;
+    height: calc(var(--lh) * 2);
+    margin: 0 calc(var(--pad-x) * -1);
+    border-bottom: 3px double rgba(88, 122, 168, 0.38);
+}
+
+/* The entry's letter is the person's name, so it's written, not printed. */
+.pb-letter {
+    position: absolute;
+    left: calc(var(--pad-x) * 2 + var(--margin-col) + 0.3rem);
+    bottom: 0.15em;
+    font-size: 2.1em;
+    line-height: 1;
+    color: var(--ink);
+    transform: rotate(-4deg);
+    /* text-shadow: the pen, see --pen below */
+}
+
+/* a quick underline under the name, done twice */
+.pb-letter::after {
+    content: "";
+    position: absolute;
+    left: -0.2em;
+    bottom: -0.25em;
+    width: 1.6em;
+    height: 0.3em;
+    background: currentColor;
+    -webkit-mask: var(--tex-swoosh) center / 100% 100% no-repeat;
+    mask: var(--tex-swoosh) center / 100% 100% no-repeat;
+    opacity: 0.85;
+}
+
+.pb-n2 .pb-letter { transform: rotate(3deg) translateX(0.4rem); }
+.pb-n4 .pb-letter { transform: rotate(-7deg); }
+.pb-n5 .pb-letter { transform: rotate(1deg) translateX(-0.2rem); }
+
+.pb-fields {
+    margin: 0;
+    transform: translateX(var(--drift)) rotate(var(--tilt));
+    transform-origin: 0 0;
+}
+
+.pb-field {
+    display: grid;
+    grid-template-columns: var(--margin-col) minmax(0, 1fr);
+    margin-bottom: var(--lh);
+}
+
+/* Each field starts on its printed line, a blank line after the last one,
+   so an address that needs more room runs straight over the "note:" line and
+   pushes the note down. */
+
+/* The printed form: the same labels on the same lines of every page, as in
+   a shop-bought book. The handwriting pays them no attention. */
+.pb-sheet {
+    position: relative;
+    margin-top: var(--lh);
+}
+
+.pb-form {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: var(--margin-col);
+    pointer-events: none;
+}
+
+.pb-form-label {
+    position: absolute;
+    left: 0;
+    top: calc(var(--line, 0) * var(--lh));
+    white-space: nowrap;
+    font-family:
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        Roboto,
+        Helvetica,
+        Arial,
+        sans-serif;
+    font-size: 1rem;
+    letter-spacing: 0.06em;
+    line-height: var(--lh);
+    color: var(--print);
+    padding-top: 0.22rem;
+    opacity: 0.85;
+}
+
+.pb-form-label--mobile { --line: 0; }
+.pb-form-label--address { --line: 2; }
+.pb-form-label--note { --line: 4; }
+
+/* the field names stay for screen readers; on paper it's the printed form */
+.pb-field dt {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
+.pb-field dd {
+    grid-column: 2; /* the dt is out of the flow now, see .pb-form */
+    margin: 0 0 0 0.7rem;
+    line-height: var(--lh);
+    overflow-wrap: anywhere;
+    /* text-shadow: the pen, see --pen below */
+}
+
+/* relative nudges, not transforms: transformed text inside a 3D leaf gets
+   its own layer and shows as a pale rectangle on the paper */
+.pb-field dd { position: relative; }
+.pb-field:nth-child(2) dd { left: 2px; top: 1px; }
+.pb-field:nth-child(3) dd { left: -1px; top: -1px; }
+
+/* The pen's thickness: the glyphs drawn again, unblurred, half the nib
+   width out in eight directions. Not -webkit-text-stroke: Chrome's GPU text
+   rendering (macOS) drops a thin stroke, so every entry looked the same. */
+.pb-field dd,
+.pb-letter {
+    --r: calc(var(--nib, 0px) / 2);
+    --rd: calc(var(--r) * 0.7071);
+    --pen:
+        var(--r) 0 0 currentColor,
+        calc(var(--r) * -1) 0 0 currentColor,
+        0 var(--r) 0 currentColor,
+        0 calc(var(--r) * -1) 0 currentColor,
+        var(--rd) var(--rd) 0 currentColor,
+        calc(var(--rd) * -1) var(--rd) 0 currentColor,
+        var(--rd) calc(var(--rd) * -1) 0 currentColor,
+        calc(var(--rd) * -1) calc(var(--rd) * -1) 0 currentColor;
+    text-shadow: var(--pen), 0 0 0.6px currentColor; /* plus a little ink spread */
+}
+
+.pb-ink-3 .pb-field dd,
+.pb-ink-3 .pb-letter {
+    /* red pencil: soft, waxy edges, but full strength */
+    text-shadow: var(--pen), 0 0 1px rgba(176, 68, 59, 0.55), 0.3px 0.2px 0 rgba(176, 68, 59, 0.25);
+}
+
+/* A word misspelt, scribbled out, and written again properly after it.
+   Added by the shortcode; hidden from screen readers and from copying. */
+.pb-typo {
+    position: relative;
+    display: inline-block;
+    white-space: nowrap;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.pb-typo::after {
+    content: "";
+    position: absolute;
+    inset: 0.1em -0.18em 0.05em -0.12em;
+    background-color: currentColor;
+    -webkit-mask: var(--scribble) 0 0 / 100% 100% no-repeat;
+    mask: var(--scribble) 0 0 / 100% 100% no-repeat;
+}
+
+/* round and round until it's gone */
+.pb-typo--loop {
+    --scribble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 30' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 19C7 5 12 27 18 12S27 26 32 10 42 27 47 12 57 25 62 9 73 26 78 11 89 24 98 12'/%3E%3Cpath d='M5 15C14 23 20 7 30 18S47 7 56 19 75 8 84 18 93 11 97 17'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* a few hard lines through it */
+.pb-typo--strike {
+    --scribble: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 30' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M1 14Q26 10 50 15T99 12'/%3E%3Cpath d='M3 19Q30 16 56 20T97 17'/%3E%3Cpath d='M2 8L98 22'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+.pb-field dd em {
+    /* handwriting has no italic; underline it the way you would by hand:
+       one quick stroke that sags, runs past the word and flicks up at the
+       end, a bit heavier where the pen came down */
+    font-style: normal;
+    position: relative;
+    display: inline-block;
+}
+
+.pb-field dd em::after {
+    content: "";
+    position: absolute;
+    left: -0.08em;
+    right: -0.3em;
+    bottom: -0.02em;
+    height: 0.42em;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 12' preserveAspectRatio='none'%3E%3Cpath d='M2 7.4C14 8.4 30 8.6 48 7.6S80 5.4 91 5.4C94 5.3 96.5 3.8 98.5 1.6' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3Cpath d='M3 7.9C12 8.7 22 8.9 34 8.5' fill='none' stroke='%23fff' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 12' preserveAspectRatio='none'%3E%3Cpath d='M2 7.4C14 8.4 30 8.6 48 7.6S80 5.4 91 5.4C94 5.3 96.5 3.8 98.5 1.6' fill='none' stroke='%23fff' stroke-width='1.7' stroke-linecap='round'/%3E%3Cpath d='M3 7.9C12 8.7 22 8.9 34 8.5' fill='none' stroke='%23fff' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+    pointer-events: none;
+}
+
+@media (min-width: 600px) {
+    .pb-form-label {
+        font-size: calc(0.74rem / var(--root-scale));
+    }
+}
+
+/* ---- Charming bits ---- */
+.pb-page::after {
+    content: none;
+    position: absolute;
+    z-index: 2;
+    pointer-events: none;
+}
+
+/* C: someone put their tea down on it. Twice. */
+.pb-n2::after {
+    content: "";
+    z-index: 2;
+    width: 13rem;
+    height: 13rem;
+    right: -1.5rem;
+    top: 44%;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 220 220'%3E%3Cfilter id='c' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.03' numOctaves='3' seed='3'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='17'/%3E%3CfeGaussianBlur stdDeviation='.7'/%3E%3C/filter%3E%3Cfilter id='d' x='-20%25' y='-20%25' width='140%25' height='140%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.05' numOctaves='2' seed='11'/%3E%3CfeDisplacementMap in='SourceGraphic' scale='10'/%3E%3CfeGaussianBlur stdDeviation='.9'/%3E%3C/filter%3E%3Cg filter='url(%23d)'%3E%3Cellipse cx='150' cy='142' rx='45' ry='42' fill='rgb(160,108,52)' fill-opacity='.05' stroke='rgb(128,80,32)' stroke-opacity='.24' stroke-width='2.5'/%3E%3Cpath d='M118 112 A45 42 0 0 1 192 128' fill='none' stroke='rgb(128,80,32)' stroke-opacity='.12' stroke-width='5'/%3E%3C/g%3E%3Cg filter='url(%23c)'%3E%3Cellipse cx='94' cy='96' rx='71' ry='67' fill='rgb(150,96,40)' fill-opacity='.09' stroke='rgb(118,68,24)' stroke-opacity='.42' stroke-width='3'/%3E%3Cpath d='M30 120 A71 67 0 0 0 128 158' fill='none' stroke='rgb(110,62,20)' stroke-opacity='.4' stroke-width='6' stroke-linecap='round'/%3E%3Cpath d='M56 38 A71 67 0 0 1 150 60' fill='none' stroke='rgb(118,68,24)' stroke-opacity='.2' stroke-width='1.5'/%3E%3Cellipse cx='96' cy='98' rx='62' ry='60' fill='none' stroke='rgb(130,80,30)' stroke-opacity='.08' stroke-width='11'/%3E%3Cpath d='M36 66 A72 72 0 0 1 140 34' fill='none' stroke='rgb(118,68,24)' stroke-opacity='.16' stroke-width='2' transform='translate(9 -7)'/%3E%3Ccircle cx='34' cy='176' r='7' fill='rgb(120,70,26)' fill-opacity='.26'/%3E%3Ccircle cx='22' cy='192' r='3.5' fill='rgb(120,70,26)' fill-opacity='.24'/%3E%3Ccircle cx='196' cy='72' r='2.5' fill='rgb(120,70,26)' fill-opacity='.2'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+    transform: rotate(-20deg);
+}
+
+/* B: testing whether the pen works; E: a doodle while on hold. */
+.pb-n1 .pb-inner::after,
+.pb-n4 .pb-inner::after {
+    content: "";
+    position: absolute;
+    background: currentColor;
+    pointer-events: none;
+    opacity: 0.75;
+}
+
+.pb-n1 .pb-inner::after {
+    /* whoever tested it had the red pencil, not B's pen */
+    background: #b0443b;
+    filter: blur(0.3px);
+    opacity: 0.8;
+    right: 0.4rem;
+    bottom: calc(var(--lh) * -3.4);
+    width: 7rem;
+    height: 2.3rem;
+    -webkit-mask: var(--tex-scribble) center / contain no-repeat;
+    mask: var(--tex-scribble) center / contain no-repeat;
+    transform: rotate(-8deg);
+}
+
+.pb-n4 .pb-inner::after {
+    left: calc(var(--margin-col) * 0.18);
+    bottom: calc(var(--lh) * -5.5);
+    width: 2.8rem;
+    height: 2.8rem;
+    -webkit-mask: var(--tex-spiral) center / contain no-repeat;
+    mask: var(--tex-spiral) center / contain no-repeat;
+    opacity: 0.6;
+}
+
+/* The stub of a page someone tore out, left in the binding. */
+.pb-torn {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    width: 1.5rem;
+    pointer-events: none;
+    filter: drop-shadow(1px 0 1.5px rgba(60, 45, 20, 0.3));
+}
+
+.pb-torn::before,
+.pb-torn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+}
+
+/* torn paper shows its pale fibres along the rip */
+.pb-torn::before {
+    right: -3px;
+    background: #fbf7ea;
+    clip-path: polygon(0 0, 75% 0.0%, 97% 1.8%, 78% 3.4%, 63% 5.3%, 83% 7.0%, 59% 9.3%, 59% 10.6%, 86% 12.9%, 99% 13.7%, 84% 16.3%, 62% 18.2%, 79% 19.0%, 64% 19.9%, 56% 21.1%, 75% 22.8%, 78% 25.1%, 77% 27.0%, 76% 29.0%, 100% 30.3%, 93% 32.9%, 69% 35.0%, 68% 36.2%, 89% 37.1%, 93% 38.7%, 98% 40.2%, 55% 42.5%, 96% 43.7%, 99% 45.3%, 58% 46.8%, 90% 48.8%, 59% 50.0%, 98% 51.4%, 60% 53.6%, 60% 54.9%, 91% 55.8%, 80% 56.9%, 64% 58.5%, 61% 60.6%, 60% 62.6%, 65% 64.1%, 99% 65.4%, 69% 67.7%, 64% 70.0%, 93% 71.6%, 60% 73.5%, 65% 76.1%, 90% 77.4%, 68% 78.7%, 59% 79.7%, 66% 81.5%, 72% 83.4%, 98% 85.0%, 81% 86.7%, 63% 89.1%, 96% 90.1%, 66% 92.4%, 88% 93.5%, 64% 96.0%, 95% 98.6%, 70% 100%, 0 100%);
+}
+
+.pb-torn::after {
+    background-color: var(--paper);
+    background-image:
+        linear-gradient(to right, rgba(110, 85, 50, 0.14), transparent 70%),
+        repeating-linear-gradient(
+            to bottom,
+            transparent 0,
+            transparent calc(var(--lh) - 1px),
+            var(--rule) calc(var(--lh) - 1px),
+            var(--rule) var(--lh)
+        );
+    background-position: 0 0, 0 calc(var(--rule-shift, 0.18em) + 2px);
+    clip-path: polygon(0 0, 58% 0.0%, 78% 1.5%, 71% 2.9%, 42% 4.9%, 40% 7.2%, 42% 9.4%, 64% 10.8%, 46% 13.8%, 77% 15.5%, 74% 18.8%, 99% 20.8%, 91% 22.1%, 47% 24.0%, 57% 25.4%, 49% 28.4%, 78% 30.9%, 72% 32.9%, 42% 34.3%, 80% 35.9%, 57% 38.1%, 66% 40.5%, 87% 42.4%, 53% 45.1%, 71% 47.6%, 83% 50.7%, 99% 52.6%, 64% 54.0%, 47% 56.9%, 40% 59.2%, 85% 61.8%, 92% 64.3%, 81% 66.2%, 74% 68.7%, 90% 70.9%, 67% 74.2%, 42% 76.8%, 78% 79.6%, 89% 83.0%, 62% 84.8%, 39% 87.5%, 48% 89.7%, 42% 91.1%, 46% 94.0%, 62% 95.8%, 43% 98.9%, 62% 100%, 0 100%);
+}
+
+.pb-back > .pb-page > .pb-torn {
+    left: auto;
+    right: 0;
+    transform: scaleX(-1);
+}
+
+/* One page at a time, the stub is on the left over the margin: make room. */
+.pb-book:not(.is-spread) .pb-page:has(> .pb-torn) {
+    --pad-x: 2rem;
+}
+
+/* ---- No JS: pages stack as cards ---- */
+.phonebook:not(.is-book) .pb-pages {
+    display: grid;
+    gap: 2rem;
+    max-width: 34rem;
+    margin: 0 auto;
+}
+
+.phonebook:not(.is-book) .pb-page {
+    border-radius: 2px;
+    box-shadow:
+        0 1px 0 rgba(0, 0, 0, 0.04),
+        0 6px 18px -8px rgba(30, 40, 60, 0.35);
+}
+
+/* ---- Bound as a book (JS) ---- */
+.phonebook.is-book .pb-pages {
+    display: none;
+}
+
+.pb-stage {
+    display: flex;
+    justify-content: center;
+    padding: 0.5rem 0 2.5rem;
+}
+
+/* Phones: keep a sliver of the turned pages in view at the left edge, so
+   each page you turn visibly lands somewhere. */
+.pb-stage:has(.pb-book:not(.is-spread)) {
+    --peek: 1.6rem;
+    padding-left: var(--peek);
+    overflow-x: clip; /* the turned pile, beyond the sliver */
+}
+
+.pb-book {
+    --cover: 9px;
+    position: relative;
+    padding: var(--cover);
+    transform: rotate(-0.9deg);
+    transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+.pb-book.is-spread {
+    --cover: 11px;
+    transform: rotate(-0.6deg);
+}
+
+/* Shut, the book slides over so the cover sits in the middle. */
+.pb-book.is-spread.is-closed {
+    transform: translateX(calc((var(--pw) + var(--cover)) / -2)) rotate(-1.2deg);
+}
+
+/* On a phone the turned pile is off to the left, with room kept for a
+   sliver of it (--peek). Shut, there's no sliver, so sit the book in the
+   middle. */
+.pb-book:not(.is-spread).is-closed {
+    transform: translateX(calc(var(--peek, 0px) / -2)) rotate(-0.9deg);
+}
+
+.pb-book.no-slide {
+    transition: none;
+}
+
+.pb-block {
+    position: relative;
+    width: var(--pw);
+    height: var(--ph);
+    perspective: 1800px;
+    perspective-origin: 50% 40%;
+    touch-action: pan-y;
+    outline: none;
+}
+
+.is-spread .pb-block {
+    width: calc(var(--pw) * 2);
+    perspective: 3800px;
+}
+
+/* Single page: the binding is on the left, so a turned page swings over that
+   way and lands on the pile, of which only a sliver (--peek) stays in view:
+   .pb-stage clips it (overflow-x), a window that doesn't move with the book,
+   so the pile just slides in and out of view when the book slides. */
+
+/* mid-drag: no text selection, and the page follows the pointer at once */
+.pb-block.is-dragging {
+    -webkit-user-select: none;
+    user-select: none;
+    cursor: grabbing;
+}
+
+.pb-block:focus-visible {
+    outline: 2px dashed rgba(var(--highlight), 0.95);
+    outline-offset: 6px;
+}
+
+/* Page edges under the leaves: thicker on whichever side holds more pages. */
+.pb-stack {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    width: var(--pw);
+    height: var(--ph);
+    background:
+        repeating-linear-gradient(to right, #ddd5c2 0 1px, #f3efe4 1px 2px);
+    border-radius: 1px;
+}
+
+.pb-book:not(.is-spread) .pb-stack--l {
+    left: calc(var(--pw) * -1);
+}
+
+.pb-stack--r {
+    right: 0;
+    transform: translate(calc(min(var(--r, 0), 4) * 1px), calc(min(var(--r, 0), 4) * 1px));
+    box-shadow: 1px 1px 0 #cfc2a2;
+}
+
+.pb-stack--l {
+    left: 0;
+    transform: translate(calc(min(var(--l, 0), 4) * -1px), calc(min(var(--l, 0), 4) * 1px));
+    box-shadow: -1px 1px 0 #cfc2a2;
+}
+
+
+
+/* ---- The covers ---- */
+.pb-leaf.pb-leaf--cover {
+    top: calc(var(--cover) * -1);
+    width: calc(var(--pw) + var(--cover));
+    height: calc(var(--ph) + var(--cover) * 2);
+}
+
+.pb-cover-out,
+.pb-cover-in,
+.pb-backcover-in {
+    background-color: var(--cloth);
+    background-image: var(--cloth-layers);
+    background-size: var(--cloth-sizes);
+}
+
+.pb-cover-out {
+    border-radius: 3px 9px 9px 3px;
+    box-shadow:
+        inset 0 0 0 1px rgba(235, 228, 210, 0.16),
+        inset 0 0 8px rgba(225, 220, 205, 0.2),
+        /* a glimpse of page edges and the back board below */
+        1px 2px 0 #e3d8bc,
+        3px 4px 0 #320b0d;
+    background-image:
+        /* hinge groove beside the spine, worn pale along its ridge */
+        linear-gradient(
+            to right,
+            rgba(0, 0, 0, 0.3) 0,
+            rgba(0, 0, 0, 0) 9px,
+            rgba(225, 220, 205, 0.18) 13px,
+            rgba(0, 0, 0, 0.2) 15px,
+            rgba(0, 0, 0, 0) 19px
+        ),
+        var(--cloth-layers);
+    background-size: auto, var(--cloth-sizes);
+    cursor: pointer;
+}
+
+/* a pasted-on label, curling at one corner */
+.pb-label {
+    position: absolute;
+    top: 21%;
+    left: 50%;
+    width: 50%;
+    max-width: 19rem; /* rem is ~11px on this site */
+    aspect-ratio: 2.5;
+    transform: translateX(-46%) rotate(-2.5deg);
+    border-radius: 3px;
+    background-color: #e9dfc3;
+    background-image:
+        radial-gradient(ellipse at 30% 40%, transparent 40%, rgba(140, 105, 50, 0.18) 100%),
+        linear-gradient(to bottom, transparent 0 46%, rgba(88, 122, 168, 0.35) 46% 47.5%, transparent 47.5% 72%, rgba(88, 122, 168, 0.35) 72% 73.5%, transparent 73.5%),
+        var(--tex-mottle);
+    background-size: auto, 80% 100%, 420px 420px;
+    background-position: 0 0, center, 30px 50px;
+    background-repeat: no-repeat, no-repeat, repeat;
+    box-shadow:
+        inset 0 0 0 1px rgba(120, 95, 50, 0.12),
+        0 1px 2px rgba(10, 15, 30, 0.35);
+}
+
+.pb-label-text {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 30%;
+    text-align: center;
+    font-size: 1.9rem;
+    line-height: 1;
+    color: #263c86;
+    transform: rotate(-3deg) translateX(-0.4rem);
+    text-shadow: 0 0 0.6px currentColor;
+}
+
+.pb-label::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    background: linear-gradient(315deg, var(--cloth) 0 50%, #cfc2a0 50%, #e4d9bb 100%);
+    border-top-left-radius: 3px;
+    filter: drop-shadow(-1px -1px 1px rgba(10, 15, 30, 0.3));
+}
+
+/* Inside each cover: cloth turned in around a pasted endpaper of little
+   sunflowers. The insides lie flat at the bottom of their pile, so they
+   carry the book's shadow on the table. (The front cover's inside is the
+   back of its leaf, so its left is the outer edge; the back board, which
+   never turns, has its spine on the left.) */
+.pb-cover-in,
+.pb-backcover-in {
+    --table-shadow:
+        0 2px 2px rgba(20, 25, 40, 0.18),
+        0 18px 30px -14px rgba(20, 25, 40, 0.55),
+        0 40px 60px -30px rgba(20, 25, 40, 0.35);
+}
+
+.pb-cover-in {
+    border-radius: 9px 3px 3px 9px;
+    box-shadow:
+        inset 0 0 0 1px rgba(235, 228, 210, 0.12),
+        inset 0 -2px 3px rgba(0, 0, 0, 0.22),
+        var(--table-shadow);
+}
+
+.pb-backcover-in {
+    border-radius: 3px 9px 9px 3px;
+    box-shadow:
+        inset 0 0 0 1px rgba(235, 228, 210, 0.12),
+        inset 0 -2px 3px rgba(0, 0, 0, 0.22),
+        var(--table-shadow);
+}
+
+.pb-cover-out::after,
+.pb-backcover-in::after,
+.pb-cover-in::after {
+    background: none;
+}
+
+.pb-endpaper {
+    position: absolute;
+    top: var(--cover);
+    bottom: var(--cover);
+    left: var(--cover);
+    right: 0;
+    background-color: #dcdccf;
+    background-image:
+        radial-gradient(ellipse 80% 70% at 50% 50%, transparent 55%, rgba(150, 112, 52, 0.22) 100%),
+        var(--tex-mottle),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cg id='f' transform='translate(30 24)'%3E%3Cpath d='M.5 17.2C1 20.5-2.8 25-1 33q1 3.4 3.6 2.2' fill='none' stroke='%236b1619' stroke-opacity='.5' stroke-width='1.1' stroke-linecap='round'/%3E%3Cpath d='M-.4 21.5C3.6 17 9 17.4 11.6 19.6 8 23.4 3.4 23.6-.4 21.5Z' fill='none' stroke='%236b1619' stroke-opacity='.5' stroke-width='.9'/%3E%3Cpath d='M1.5 21.3Q6 19.8 9.6 19.8' fill='none' stroke='%236b1619' stroke-opacity='.35' stroke-width='.6'/%3E%3Cg fill='%236b1619' fill-opacity='.42'%3E%3Cpath transform='rotate(8)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(44)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(80)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(116)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(152)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(188)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(224)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(260)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(296)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(332)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3C/g%3E%3Ccircle r='9' fill='none' stroke='%236b1619' stroke-opacity='.5' stroke-width='1'/%3E%3C/g%3E%3Cg transform='translate(90 80) scale(-1 1) rotate(8)'%3E%3Cpath d='M.5 17.2C1 20.5-2.8 25-1 33q1 3.4 3.6 2.2' fill='none' stroke='%236b1619' stroke-opacity='.5' stroke-width='1.1' stroke-linecap='round'/%3E%3Cpath d='M-.4 21.5C3.6 17 9 17.4 11.6 19.6 8 23.4 3.4 23.6-.4 21.5Z' fill='none' stroke='%236b1619' stroke-opacity='.5' stroke-width='.9'/%3E%3Cpath d='M1.5 21.3Q6 19.8 9.6 19.8' fill='none' stroke='%236b1619' stroke-opacity='.35' stroke-width='.6'/%3E%3Cg fill='%236b1619' fill-opacity='.42'%3E%3Cpath transform='rotate(8)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(44)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(80)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(116)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(152)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(188)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(224)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(260)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(296)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3Cpath transform='rotate(332)' d='M-2.3-10.6C-3.8-13.6-2-17.6 2.8-18.6C1.2-16 1.7-13.2 2.3-10.6Z'/%3E%3C/g%3E%3Ccircle r='9' fill='none' stroke='%236b1619' stroke-opacity='.5' stroke-width='1'/%3E%3C/g%3E%3C/svg%3E");
+    background-size: auto, 420px 420px, 120px 120px;
+    box-shadow:
+        inset -14px 0 18px -14px rgba(20, 30, 50, 0.35),
+        0 0 1px rgba(10, 15, 30, 0.4);
+}
+
+.pb-endpaper--back {
+    left: 0;
+    right: var(--cover);
+    box-shadow:
+        inset 14px 0 18px -14px rgba(20, 30, 50, 0.35),
+        0 0 1px rgba(10, 15, 30, 0.4);
+}
+
+/* a little lift when you hover over the shut book, as if about to open it */
+@media (hover: hover) {
+    .pb-book.is-closed .pb-leaf--cover:not(.pb-leaf--back):not(.is-turning):hover {
+        transform: rotateY(-10deg) translateZ(var(--zr, 0px));
+        transition-duration: 0.35s;
+    }
+}
+
+/* ---- Leaves ---- */
+.pb-leaf {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--pw);
+    height: var(--ph);
+    transform-origin: 0 50%;
+    transform-style: preserve-3d;
+    /* Paper has thickness: each leaf sits a hair above the one under it in
+       its pile (--zr on the right, --zl on the left, set by the script).
+       Paint order between leaves is still z-index (.pb-block isn't
+       preserve-3d, so each leaf is its own 3D context); the script swaps it
+       as a turning stack passes edge-on, see pose() in the script. */
+    transform: rotateY(0deg) translateZ(var(--zr, 0px));
+    transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.25, 1);
+}
+
+.is-spread .pb-leaf {
+    left: var(--pw);
+}
+
+.pb-leaf.is-flipped {
+    /* turned over, the leaf's own z points into the page */
+    transform: rotateY(-180deg) translateZ(var(--zl, 0px));
+}
+
+.pb-face {
+    position: absolute;
+    inset: 0;
+    /* A transform of its own makes each face flatten what's on it into one
+       plane: Safari and Firefox apply backface-visibility to a face only
+       when it has one (Chrome doesn't need it). */
+    transform: rotateY(0deg);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    /* Firefox (GPU) doesn't smooth the outer edge of a 3D face, so the
+       slightly tilted top edge of the book showed stair-steps; the bottom and
+       sides were fine because their shadows reach past the edge. A ring that
+       can't be seen makes the face 1px bigger, so its visible edge is inside
+       it and gets smoothed like the rest. */
+    outline: 1px solid rgba(255, 255, 255, 0.01);
+}
+
+/* Safari still draws, from behind, anything on a face that gets its own
+   layer (the tilted writing, the blurred coffee ring, filters): hide those
+   from behind too, or a turned page's writing shows mirrored through the
+   page on top of it. */
+.pb-face *,
+.pb-face *::before,
+.pb-face *::after {
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+}
+
+.pb-face > .pb-page {
+    height: 100%;
+}
+
+.pb-back {
+    transform: rotateY(180deg);
+}
+
+.pb-back > .pb-page {
+    --sheet: var(--paper-back);
+    background-color: var(--paper-back);
+}
+
+/* Shading toward the binding, plus a sweep of shadow while a page turns. */
+.pb-face::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    background: linear-gradient(to right, rgba(30, 35, 50, 0.18), rgba(30, 35, 50, 0) 9%);
+    transition: opacity 0.75s ease;
+}
+
+.pb-back::after {
+    background: linear-gradient(to left, rgba(30, 35, 50, 0.18), rgba(30, 35, 50, 0) 9%);
+}
+
+/* While a page turns, a sweep of shade (dark at the binding, a little light
+   on the lifted edge) rides on top of the resting shading. Its strength
+   follows the page's angle, sin(angle): nothing while the page lies flat at
+   either end, so it never snaps when the turn lands. A CSS turn runs it as
+   an animation timed to the transform's easing; a scripted turn (a
+   drag) sets --shade every frame, see pose() in the script.
+   Pages only: the boards keep their own light, see .pb-cover-out::after. */
+.pb-face::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(to right, rgba(30, 35, 50, 0.14), rgba(30, 35, 50, 0.03) 60%, rgba(255, 255, 255, 0.12));
+}
+
+.pb-back::before {
+    background: linear-gradient(to left, rgba(30, 35, 50, 0.14), rgba(30, 35, 50, 0.03) 60%, rgba(255, 255, 255, 0.12));
+}
+
+.pb-leaf:not(.pb-leaf--cover).is-turning .pb-face::before {
+    animation: pb-sweep 0.75s linear var(--turn-delay, 0ms) both;
+}
+
+.pb-leaf:not(.pb-leaf--cover).is-posed .pb-face::before {
+    animation: none;
+    opacity: var(--shade, 0);
+}
+
+/* --shade changes every frame of a scripted turn. Left inheriting, each change
+   restyles everything written on the leaf; registered as not inherited it is
+   handed down only to the face and the sweep that reads it. (Without
+   @property it inherits as before, and the explicit inherit is a no-op.) */
+@property --shade {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
+.pb-face,
+.pb-face::before {
+    --shade: inherit;
+}
+
+/* sin(angle) through the turn, sampled on the transform's easing,
+   cubic-bezier(0.45, 0.05, 0.25, 1) */
+@keyframes pb-sweep {
+    0% { opacity: 0.000; }
+    5% { opacity: 0.031; }
+    10% { opacity: 0.095; }
+    15% { opacity: 0.201; }
+    20% { opacity: 0.359; }
+    25% { opacity: 0.572; }
+    30% { opacity: 0.807; }
+    35% { opacity: 0.972; }
+    40% { opacity: 0.988; }
+    45% { opacity: 0.883; }
+    50% { opacity: 0.727; }
+    55% { opacity: 0.568; }
+    60% { opacity: 0.427; }
+    65% { opacity: 0.309; }
+    70% { opacity: 0.215; }
+    75% { opacity: 0.141; }
+    80% { opacity: 0.085; }
+    85% { opacity: 0.046; }
+    90% { opacity: 0.019; }
+    95% { opacity: 0.005; }
+    100% { opacity: 0.000; }
+}
+
+/* Phones: make the sliver of turned pages read as its own pile, a little
+   lower and in shadow, with a clear crease where the open page begins. */
+.pb-book:not(.is-spread) .pb-back::after {
+    background: linear-gradient(to left, rgba(30, 35, 50, 0.34), rgba(30, 35, 50, 0.14) 1.2rem, rgba(30, 35, 50, 0.06) 3rem, transparent 5rem);
+}
+
+.pb-book:not(.is-spread) .pb-front:not(.pb-backcover-in):not(.pb-cover-out)::after {
+    background: linear-gradient(to right, rgba(30, 35, 50, 0.3), rgba(30, 35, 50, 0.08) 0.9rem, rgba(30, 35, 50, 0) 2.2rem);
+}
+
+/* Turn buttons for keyboards and screen readers only: there's no on-page
+   indicator (you turn by clicking, dragging or swiping the page). A lifted
+   corner shows only while one has keyboard focus. */
+.pb-corner {
+    pointer-events: none;
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    z-index: 5;
+    width: 2.6rem;
+    height: 2.6rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+}
+
+.pb-corner::before {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 1.1rem;
+    height: 1.1rem;
+    background: linear-gradient(
+        315deg,
+        var(--cloth) 0 50%,
+        #ddd2b6 50%,
+        #f0e8d3 75%,
+        #d8cdaf 100%
+    );
+    border-radius: 0 0 0 4px;
+    box-shadow: -1px -1px 2px rgba(20, 25, 40, 0.18);
+    opacity: 0;
+}
+
+.pb-corner--prev {
+    right: auto;
+    left: 0;
+}
+
+.pb-corner--prev::before {
+    right: auto;
+    left: 0;
+    background: linear-gradient(
+        45deg,
+        var(--cloth) 0 50%,
+        #d8cdaf 50%,
+        #e6dcc3 75%,
+        #d8cdaf 100%
+    );
+    border-radius: 0 0 4px 0;
+    box-shadow: 1px -1px 2px rgba(20, 25, 40, 0.18);
+}
+
+.pb-corner:focus-visible::before {
+    width: 1.6rem;
+    height: 1.6rem;
+    opacity: 1;
+}
+
+.pb-corner:focus-visible {
+    outline: none;
+}
+
+.pb-corner[hidden] {
+    display: none;
+}
+
+/* Page turning is the whole point, so clicking the page itself turns it. */
+.pb-face.is-left,
+.pb-face.is-right {
+    cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pb-leaf,
+    .pb-face::after {
+        transition: none;
+    }
+
+    .pb-face::before {
+        animation: none !important;
+    }
+}
