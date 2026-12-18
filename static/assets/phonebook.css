@@ -921,6 +921,27 @@
     100% { opacity: 0.000; }
 }
 
+/* An upright start (a page turned back on a phone, see upStart in the
+   script) runs only the second half of the turn: sin(angle) from upright,
+   sampled on its easing, cubic-bezier(0.2, 0.6, 0.35, 1) over 0.45s. */
+.pb-leaf:not(.pb-leaf--cover).is-turning.is-up:not(.is-posed) .pb-face::before {
+    animation: pb-sweep-up 0.45s linear both;
+}
+
+@keyframes pb-sweep-up {
+    0% { opacity: 1.000; }
+    10% { opacity: 0.900; }
+    20% { opacity: 0.686; }
+    30% { opacity: 0.475; }
+    40% { opacity: 0.311; }
+    50% { opacity: 0.193; }
+    60% { opacity: 0.111; }
+    70% { opacity: 0.057; }
+    80% { opacity: 0.023; }
+    90% { opacity: 0.005; }
+    100% { opacity: 0.000; }
+}
+
 /* Phones: make the sliver of turned pages read as its own pile, a little
    lower and in shadow, with a clear crease where the open page begins. */
 .pb-book:not(.is-spread) .pb-back::after {

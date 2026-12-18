@@ -152,6 +152,19 @@
     return 2 * n - i + 10;
   }
 
+  // A page turned back on a phone starts upright and runs the half in view
+  // (see upStart in render(), and dragging below): this long, on this easing.
+  // .pb-leaf.is-up's sweep in the CSS is sampled on the same easing.
+  var UP_MS = 450;
+  var UP_EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)';
+
+  // leaf l standing upright at the spine, halfway between its piles
+  function uprightTransform(l) {
+    var zr = parseFloat(l.el.style.getPropertyValue('--zr')) || 0;
+    var zl = parseFloat(l.el.style.getPropertyValue('--zl')) || 0;
+    return 'rotateY(-90deg) translateZ(' + (zr + zl) / 2 + 'px)';
+  }
+
   function render(animate, stagger) {
     if (anim) anim.finish(); // a turn still going: land it first
     var n = leaves.length;
@@ -166,13 +179,19 @@
     var instant = !animate || reduceMotion.matches;
     var step = stagger == null ? 90 : stagger;
     var m = turning.length;
-    var dur = leaves[0] ? parseFloat(getComputedStyle(leaves[0].el).transitionDuration) * 1000 || 750 : 750;
+    var dur = 750; // the turn, as in the CSS (.pb-leaf)
     // A page let go mid-drag: the script carries it on frame by frame from
     // where the finger left it, see turn(). Everything else, a stack shutting
     // as one included, is a CSS transition, which Safari runs off the main
     // thread (turned by script, shutting was janky on iPhones).
     var scripted = !instant && m > 0 && turnFrom != null;
     var fwdTurn = m > 0 && turning[0] < f; // forwards: going over to the left
+    // A phone turning one page back: the turned pile is off to the left,
+    // clipped to a sliver, so the first half of the turn (lifting to upright
+    // at the spine) can't be seen; run as a whole turn it's a dead wait
+    // before the page appears. Start it upright and run only the half in
+    // view, quicker. The page under it in the pile keeps the sliver filled.
+    var upStart = mode === 'single' && m === 1 && !fwdTurn;
 
     leaves.forEach(function (l, i) {
       clearTimeout(l.zTimer);
@@ -182,7 +201,7 @@
       if (k === -1 || instant) {
         l.el.style.transitionDelay = '';
         l.el.classList.toggle('is-flipped', flipped);
-        l.el.classList.remove('is-turning');
+        l.el.classList.remove('is-turning', 'is-up');
         l.el.style.zIndex = zFor(i, n);
         return;
       }
@@ -211,16 +230,28 @@
       if (m > 1 && !shutting) {
         l.zTimer = setTimeout(function () { l.el.style.zIndex = 1000 + k; }, k * step + dur * 0.38);
       }
+      l.el.style.transition = ''; // drop what an interrupted upright start left
+      l.el.classList.toggle('is-up', upStart);
+      if (upStart) {
+        l.el.style.transition = 'none';
+        l.el.style.transform = uprightTransform(l);
+      }
       l.el.style.transitionDelay = (k * step) + 'ms';
       l.el.style.setProperty('--turn-delay', (k * step) + 'ms'); // the shade sweep, see .pb-face::before
       l.el.classList.add('is-turning');
       // force the starting state to apply before the class flips
       void l.el.offsetWidth;
+      if (upStart) {
+        // the second half of a turn: it's moving fastest at upright, so ease out
+        l.el.style.transition = 'transform ' + UP_MS + 'ms ' + UP_EASE;
+        l.el.style.transform = '';
+      }
       l.el.classList.toggle('is-flipped', flipped);
       var done = function (e) {
         if (e && (e.target !== l.el || e.propertyName !== 'transform')) return;
         l.el.removeEventListener('transitionend', done);
-        l.el.classList.remove('is-turning', 'pb-ghost', 'pb-only-front', 'pb-only-back');
+        l.el.classList.remove('is-turning', 'is-up', 'pb-ghost', 'pb-only-front', 'pb-only-back');
+        l.el.style.transition = '';
         l.el.style.transitionDelay = '';
         l.el.style.transitionDuration = '';
         l.el.style.removeProperty('--turn-delay');
@@ -231,7 +262,7 @@
 
     var closed = f === 0;
     book.classList.toggle('is-closed', closed);
-    var landed = instant ? 0 : Math.max(0, m - 1) * step + dur;
+    var landed = instant ? 0 : upStart ? UP_MS : Math.max(0, m - 1) * step + dur;
     if (scripted) {
       var from = turnFrom ? turnFrom.a : fwdTurn ? 0 : 180;
       var ms = turnFrom ? turnFrom.ms : dur;
@@ -412,25 +443,32 @@
     var spread = mode === 'spread';
     var pw = spread ? r.width / 2 : r.width;
     var spine = spread ? r.left + r.width / 2 : r.left;
-    // how far the pointer must travel to stand the page upright
+    // A phone turning back: the page comes off a pile out of view, so it
+    // starts upright (see upStart in render()) and its edge comes over from
+    // the spine to land flat as the pointer reaches the page's right edge.
+    var up = !fwd && !spread;
+    // how far the pointer must travel to stand the page upright; turning
+    // back on a phone, to lay it flat from upright
     var d;
-    if (fwd) d = Math.max(40, Math.min(down.x - spine, spread ? pw : pw * 0.55));
-    else d = spread && down.x < spine ? Math.max(40, Math.min(spine - down.x, pw)) : pw * 0.45;
+    if (up) d = Math.max(pw * 0.35, pw - (down.x - spine));
+    else if (fwd) d = Math.max(40, Math.min(down.x - spine, spread ? pw : pw * 0.55));
+    else d = down.x < spine ? Math.max(40, Math.min(spine - down.x, pw)) : pw * 0.45;
     if (anim) anim.finish();
     var ls = idx.map(function (i) { return leaves[i]; });
     grab(ls);
     block.classList.add('is-dragging');
     if (window.getSelection) window.getSelection().removeAllRanges();
-    var a = fwd ? 0 : 180;
+    var a = up ? 90 : fwd ? 0 : 180;
     pose(ls, a, fwd);
-    return { target: target, fwd: fwd, d: d, ls: ls, a: a, p: 0, vx: 0, lx: down.x, lt: performance.now() };
+    return { target: target, fwd: fwd, up: up, d: d, ls: ls, a: a, p: 0, vx: 0, lx: down.x, lt: performance.now() };
   }
 
   function moveDrag(x) {
     var dx = x - down.x;
-    var c = drag.fwd ? 1 + dx / drag.d : -1 + dx / drag.d;
+    var c = drag.up ? dx / drag.d : drag.fwd ? 1 + dx / drag.d : -1 + dx / drag.d;
     var ang = Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI; // 0 flat right … 180 flat left
-    drag.p = drag.fwd ? ang / 180 : 1 - ang / 180;
+    // how far through the turn; from upright, through the half in view
+    drag.p = drag.up ? Math.max(0, Math.min(1, c)) : drag.fwd ? ang / 180 : 1 - ang / 180;
     drag.a = ang;
     pose(drag.ls, ang, drag.fwd); // a stack goes over as one
     var now = performance.now();
@@ -446,9 +484,12 @@
     drag = null;
     block.classList.remove('is-dragging');
     var flick = g.fwd ? g.vx < -0.35 : g.vx > 0.35;
-    var commit = !cancelled && (g.p > 0.5 || (flick && g.p > 0.04));
-    var left = commit ? 1 - g.p : g.p; // how much of the turn is still to go
-    var ms = Math.max(180, 750 * left);
+    var commit = !cancelled && (g.p > (g.up ? 0.3 : 0.5) || (flick && g.p > (g.up ? 0.02 : 0.04)));
+    // how long the rest takes: the angle still to go, at the pace of a turn
+    var to = commit ? (g.fwd ? 180 : 0) : (g.fwd ? 0 : 180);
+    var ms = g.up
+      ? Math.max(150, UP_MS * Math.abs(to - g.a) / (commit ? 90 : 180))
+      : Math.max(180, 750 * Math.abs(to - g.a) / 180);
     if (commit) {
       // carry on from where the finger left it
       release(g.ls);
