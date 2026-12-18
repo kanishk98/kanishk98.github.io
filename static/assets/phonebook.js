@@ -176,6 +176,7 @@
 
     leaves.forEach(function (l, i) {
       clearTimeout(l.zTimer);
+      l.el.classList.remove('pb-ghost', 'pb-only-front', 'pb-only-back');
       var flipped = i < f;
       var k = turning.indexOf(i);
       if (k === -1 || instant) {
@@ -198,6 +199,17 @@
       // the way through. Shutting turns the whole stack with no stagger, so
       // they all swap at once.)
       l.el.style.zIndex = 1000 + m - k;
+      // Shutting, the whole stack turns as one, so only two faces can ever
+      // show: the leader's (the top of the pile it leaves) until upright,
+      // then the last one's (the top of the pile it lands on). Show only
+      // those, and hide everything else, so nothing depends on the z-index
+      // swap landing on time; on iPhones the timer can lag the transition
+      // and a middle page flashed past.
+      if (m > 1 && step === 0) {
+        if (k > 0 && k < m - 1) l.el.classList.add('pb-ghost');
+        else if (k === 0) l.el.classList.add(fwdTurn ? 'pb-only-front' : 'pb-only-back');
+        else l.el.classList.add(fwdTurn ? 'pb-only-back' : 'pb-only-front');
+      }
       if (m > 1) {
         l.zTimer = setTimeout(function () { l.el.style.zIndex = 1000 + k; }, k * step + dur * 0.38);
       }
@@ -210,7 +222,7 @@
       var done = function (e) {
         if (e && (e.target !== l.el || e.propertyName !== 'transform')) return;
         l.el.removeEventListener('transitionend', done);
-        l.el.classList.remove('is-turning');
+        l.el.classList.remove('is-turning', 'pb-ghost', 'pb-only-front', 'pb-only-back');
         l.el.style.transitionDelay = '';
         l.el.style.transitionDuration = '';
         l.el.style.removeProperty('--turn-delay');
