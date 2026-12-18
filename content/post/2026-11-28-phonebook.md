@@ -18,7 +18,7 @@ address:
 dehradun, no matter where he actually chooses to live
 
 note:
-loud and fun and brash. does not give a singular damn about other people's opinions, which makes things relatively straightforward for him and is probably how we all should live. routinely terrifies me when he's at the wheel. will always make it a point to come home when i visit.
+loud and fun and brash. does not give a singular damn about other people's opinions, which makes things relatively straightforward for him and is probably how we all should live. routinely terrifies me when he's at the wheel. will always make it a point to come home when i visit. anecdotes are usually a creative blend of the truth and total fiction.
 
 B
 
