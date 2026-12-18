@@ -199,6 +199,7 @@
         l.zTimer = setTimeout(function () { l.el.style.zIndex = 1000 + k; }, k * step + dur * 0.38);
       }
       l.el.style.transitionDelay = (k * step) + 'ms';
+      l.el.style.setProperty('--turn-delay', (k * step) + 'ms'); // the shade sweep, see .pb-face::before
       l.el.classList.add('is-turning');
       // force the starting state to apply before the class flips
       void l.el.offsetWidth;
@@ -209,6 +210,7 @@
         l.el.classList.remove('is-turning');
         l.el.style.transitionDelay = '';
         l.el.style.transitionDuration = '';
+        l.el.style.removeProperty('--turn-delay');
         l.el.style.zIndex = zFor(i, leaves.length);
       };
       l.el.addEventListener('transitionend', done);
@@ -305,6 +307,7 @@
       var zr = parseFloat(l.el.style.getPropertyValue('--zr')) || 0;
       var zl = parseFloat(l.el.style.getPropertyValue('--zl')) || 0;
       l.el.style.transform = 'rotateY(' + (-a) + 'deg) translateZ(' + (zr + (zl - zr) * a / 180) + 'px)';
+      l.el.style.setProperty('--shade', Math.max(0, Math.sin(a * Math.PI / 180)).toFixed(3));
       l.el.style.zIndex = past ? 1000 + k : 1000 + m - k;
     });
   }
@@ -312,7 +315,7 @@
   function grab(ls) {
     ls.forEach(function (l) {
       clearTimeout(l.zTimer);
-      l.el.classList.add('is-turning');
+      l.el.classList.add('is-turning', 'is-posed');
       l.el.style.transition = 'none';
       l.el.style.transitionDelay = '';
     });
@@ -321,7 +324,8 @@
   function release(ls) {
     ls.forEach(function (l) {
       l.el.style.transform = '';
-      l.el.classList.remove('is-turning');
+      l.el.style.removeProperty('--shade');
+      l.el.classList.remove('is-turning', 'is-posed');
       l.el.style.zIndex = zFor(leaves.indexOf(l), leaves.length);
     });
     void book.offsetWidth; // rest at the class state before transitions return

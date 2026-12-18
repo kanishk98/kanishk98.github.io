@@ -756,6 +756,17 @@ article ol {
     -webkit-tap-highlight-color: transparent;
 }
 
+/* The rules are 1px lines repeating every --lh. At a fractional --lh a
+   flat page and a page tilted mid-turn round them to pixels differently, so
+   a rule visibly jumped as each page landed. Whole pixels keep every rule
+   on a pixel boundary either way. */
+@supports (width: round(1.5px, 1px)) {
+    .phonebook {
+        --lh: round(calc(var(--fs) * 2.45), 1px);
+        --rule-shift: round(calc(var(--fs) * 0.18), 1px);
+    }
+}
+
 @media (min-width: 900px) {
     .phonebook {
         --fs: 0.98rem;
@@ -769,10 +780,10 @@ article ol {
 .pb-ink-1 { --ink: #1f1d22; }
 .pb-ink-2 { --ink: #24384f; }
 .pb-ink-3 { --ink: #b0443b; }
+.pb-n6 { --ink: #263c86; } /* G: same blue biro as A */
 
 /* Whatever pen was near the phone: a fine nib one year, a fat felt-tip the
-   next. --nib is the entry's pen; a few fields were filled in later with a
-   different one (--sw). */
+   next. --nib is the entry's pen, the same all through the entry. */
 .pb-n0 { --nib: 0.3px; }
 .pb-n1 { --nib: 1px; }
 .pb-n2 { --nib: 0px; } /* fine liner */
@@ -780,10 +791,6 @@ article ol {
 .pb-n4 { --nib: 1.25px; } /* felt tip */
 .pb-n5 { --nib: 0px; }
 .pb-n6 { --nib: 0.65px; }
-.pb-n0 .pb-field--note { --sw: 0.8px; }
-.pb-n2 .pb-field--address { --sw: 0.75px; }
-.pb-n4 .pb-field--mobile { --sw: 0px; }
-.pb-n6 .pb-field--note { --sw: 0.1px; }
 
 /* Nobody writes straight. */
 .pb-n0 { --tilt: -0.5deg; --drift: 1px; }
@@ -886,7 +893,7 @@ article ol {
     line-height: 1;
     color: var(--ink);
     transform: rotate(-4deg);
-    text-shadow: 0 0 0.6px currentColor;
+    /* text-shadow: the pen, see --pen below */
 }
 
 /* a quick underline under the name, done twice */
@@ -977,7 +984,7 @@ article ol {
     margin: 0 0 0 0.7rem;
     line-height: var(--lh);
     overflow-wrap: anywhere;
-    text-shadow: 0 0 0.6px currentColor; /* a little ink spread */
+    /* text-shadow: the pen, see --pen below */
 }
 
 /* relative nudges, not transforms: transformed text inside a 3D leaf gets
@@ -986,15 +993,29 @@ article ol {
 .pb-field:nth-child(2) dd { left: 2px; top: 1px; }
 .pb-field:nth-child(3) dd { left: -1px; top: -1px; }
 
+/* The pen's thickness: the glyphs drawn again, unblurred, half the nib
+   width out in eight directions. Not -webkit-text-stroke: Chrome's GPU text
+   rendering (macOS) drops a thin stroke, so every entry looked the same. */
 .pb-field dd,
 .pb-letter {
-    -webkit-text-stroke: var(--sw, var(--nib, 0px)) currentColor;
+    --r: calc(var(--nib, 0px) / 2);
+    --rd: calc(var(--r) * 0.7071);
+    --pen:
+        var(--r) 0 0 currentColor,
+        calc(var(--r) * -1) 0 0 currentColor,
+        0 var(--r) 0 currentColor,
+        0 calc(var(--r) * -1) 0 currentColor,
+        var(--rd) var(--rd) 0 currentColor,
+        calc(var(--rd) * -1) var(--rd) 0 currentColor,
+        var(--rd) calc(var(--rd) * -1) 0 currentColor,
+        calc(var(--rd) * -1) calc(var(--rd) * -1) 0 currentColor;
+    text-shadow: var(--pen), 0 0 0.6px currentColor; /* plus a little ink spread */
 }
 
 .pb-ink-3 .pb-field dd,
 .pb-ink-3 .pb-letter {
     /* red pencil: soft, waxy edges, but full strength */
-    text-shadow: 0 0 1px rgba(176, 68, 59, 0.55), 0.3px 0.2px 0 rgba(176, 68, 59, 0.25);
+    text-shadow: var(--pen), 0 0 1px rgba(176, 68, 59, 0.55), 0.3px 0.2px 0 rgba(176, 68, 59, 0.25);
 }
 
 /* A word misspelt, scribbled out, and written again properly after it.
@@ -1469,6 +1490,27 @@ article ol {
 .pb-face {
     position: absolute;
     inset: 0;
+    /* A transform of its own makes each face flatten what's on it into one
+       plane: Safari and Firefox apply backface-visibility to a face only
+       when it has one (Chrome doesn't need it). */
+    transform: rotateY(0deg);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    /* Firefox (GPU) doesn't smooth the outer edge of a 3D face, so the
+       slightly tilted top edge of the book showed stair-steps; the bottom and
+       sides were fine because their shadows reach past the edge. A ring that
+       can't be seen makes the face 1px bigger, so its visible edge is inside
+       it and gets smoothed like the rest. */
+    outline: 1px solid rgba(255, 255, 255, 0.01);
+}
+
+/* Safari still draws, from behind, anything on a face that gets its own
+   layer (the tilted writing, the blurred coffee ring, filters): hide those
+   from behind too, or a turned page's writing shows mirrored through the
+   page on top of it. */
+.pb-face *,
+.pb-face *::before,
+.pb-face *::after {
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
 }
@@ -1501,13 +1543,60 @@ article ol {
     background: linear-gradient(to left, rgba(30, 35, 50, 0.18), rgba(30, 35, 50, 0) 9%);
 }
 
-/* (pages only: the boards keep their own light, see .pb-cover-out::after) */
-.pb-leaf:not(.pb-leaf--cover).is-turning .pb-front::after {
-    background: linear-gradient(to right, rgba(30, 35, 50, 0.3), rgba(30, 35, 50, 0.04) 60%, rgba(255, 255, 255, 0.12));
+/* While a page turns, a sweep of shade (dark at the binding, a little light
+   on the lifted edge) rides on top of the resting shading. Its strength
+   follows the page's angle, sin(angle): nothing while the page lies flat at
+   either end, so it never snaps when the turn lands. A CSS turn runs it as
+   an animation timed to the transform's easing; a scripted turn (drag,
+   shutting) sets --shade every frame, see pose() in the script.
+   Pages only: the boards keep their own light, see .pb-cover-out::after. */
+.pb-face::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 4;
+    pointer-events: none;
+    opacity: 0;
+    background: linear-gradient(to right, rgba(30, 35, 50, 0.14), rgba(30, 35, 50, 0.03) 60%, rgba(255, 255, 255, 0.12));
 }
 
-.pb-leaf:not(.pb-leaf--cover).is-turning .pb-back::after {
-    background: linear-gradient(to left, rgba(30, 35, 50, 0.3), rgba(30, 35, 50, 0.04) 60%, rgba(255, 255, 255, 0.12));
+.pb-back::before {
+    background: linear-gradient(to left, rgba(30, 35, 50, 0.14), rgba(30, 35, 50, 0.03) 60%, rgba(255, 255, 255, 0.12));
+}
+
+.pb-leaf:not(.pb-leaf--cover).is-turning .pb-face::before {
+    animation: pb-sweep 0.75s linear var(--turn-delay, 0ms) both;
+}
+
+.pb-leaf:not(.pb-leaf--cover).is-posed .pb-face::before {
+    animation: none;
+    opacity: var(--shade, 0);
+}
+
+/* sin(angle) through the turn, sampled on the transform's easing,
+   cubic-bezier(0.45, 0.05, 0.25, 1) */
+@keyframes pb-sweep {
+    0% { opacity: 0.000; }
+    5% { opacity: 0.031; }
+    10% { opacity: 0.095; }
+    15% { opacity: 0.201; }
+    20% { opacity: 0.359; }
+    25% { opacity: 0.572; }
+    30% { opacity: 0.807; }
+    35% { opacity: 0.972; }
+    40% { opacity: 0.988; }
+    45% { opacity: 0.883; }
+    50% { opacity: 0.727; }
+    55% { opacity: 0.568; }
+    60% { opacity: 0.427; }
+    65% { opacity: 0.309; }
+    70% { opacity: 0.215; }
+    75% { opacity: 0.141; }
+    80% { opacity: 0.085; }
+    85% { opacity: 0.046; }
+    90% { opacity: 0.019; }
+    95% { opacity: 0.005; }
+    100% { opacity: 0.000; }
 }
 
 /* Phones: make the sliver of turned pages read as its own pile, a little
@@ -1599,5 +1688,9 @@ article ol {
     .pb-leaf,
     .pb-face::after {
         transition: none;
+    }
+
+    .pb-face::before {
+        animation: none !important;
     }
 }
