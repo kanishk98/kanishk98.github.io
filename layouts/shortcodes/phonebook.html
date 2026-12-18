@@ -1,0 +1,91 @@
+{{/*
+  Phonebook: turns plain-text entries into pages of a little address book.
+
+  Usage (in a post):
+    {{< phonebook >}}
+    A
+
+    mobile:
+    xxx-xxxx-xxx
+
+    note:
+    some words
+    {{< /phonebook >}}
+
+  - A line holding a single capital letter starts a new entry (one page).
+  - Each following paragraph is a field: its first word, up to the colon, is the
+    label; the rest is the value, rendered as inline markdown (so _italics_ work).
+  - Without JS the pages simply stack as paper cards. assets/phonebook.js binds
+    them into a book you can flip through (two-page spread on wide screens, one
+    page on phones).
+  - Each entry gets one of four ink colours (.pb-ink-0..3), as if written over the
+    years with whatever pen was near the phone, and its own wear (.pb-n0..):
+    a coffee blot, wandering lines. The middle entry gets the
+    stub of a page that was torn out (.pb-torn).
+  - The entry's letter is the person's name, so it's handwritten at the top of
+    the page rather than printed as an index.
+  - A few hard words were misspelt first, scribbled out, and written again
+    properly ($typos: right spelling → wrong spelling, scribble style). Only the
+    first occurrence is touched; the struck word is decoration, so it's hidden
+    from screen readers and the text still reads exactly as written.
+*/}}
+{{- $typos := dict
+  "relatively" (slice "relativly" "loop")
+  "hilariously" (slice "hilarously" "strike")
+  "unconditionally" (slice "unconditionaly" "loop")
+-}}
+{{- $raw := replace .Inner "\r" "" -}}
+{{- $raw = replaceRE `(?m)^[ \t]*([A-Z])[ \t]*$` "@@PB-ENTRY@@$1" $raw -}}
+{{- $entries := slice -}}
+{{- range split $raw "@@PB-ENTRY@@" -}}
+  {{- $chunk := trim . " \n\t" -}}
+  {{- if $chunk -}}
+    {{- $lines := split $chunk "\n" -}}
+    {{- $letter := trim (index $lines 0) " \t" -}}
+    {{- $rest := delimit (after 1 $lines) "\n" -}}
+    {{- $fields := slice -}}
+    {{- range split (replaceRE `\n[ \t]*\n+` "@@PB-FIELD@@" $rest) "@@PB-FIELD@@" -}}
+      {{- $block := trim . " \n\t" -}}
+      {{- if $block -}}
+        {{- $label := replaceRE `^([^:\n]+):[\s\S]*$` "$1" $block -}}
+        {{- $value := trim (replaceRE `^[^:\n]+:` "" $block) " \n\t" -}}
+        {{- $fields = $fields | append (dict "label" (trim $label " \t") "value" $value) -}}
+      {{- end -}}
+    {{- end -}}
+    {{- $entries = $entries | append (dict "letter" $letter "fields" $fields) -}}
+  {{- end -}}
+{{- end -}}
+
+<div class="phonebook" data-phonebook>
+  <div class="pb-pages">
+    {{- range $i, $e := $entries }}
+    <section class="pb-page pb-ink-{{ mod $i 4 }} pb-n{{ $i }}" id="{{ lower $e.letter }}" data-letter="{{ $e.letter }}" aria-label="{{ $e.letter }}">
+      {{- if eq $i (div (len $entries) 2) }}<div class="pb-torn" aria-hidden="true"></div>{{ end }}
+      <div class="pb-inner">
+        <header class="pb-head"><span class="pb-letter">{{ $e.letter }}</span></header>
+        {{- /* the form printed on every page, the same lines whatever's written */}}
+        <div class="pb-sheet">
+        <div class="pb-form" aria-hidden="true">
+          {{- range $j, $fd := (index $entries 0).fields }}
+          <span class="pb-form-label pb-form-label--{{ .label | urlize }}">{{ .label }}:</span>
+          {{- end }}
+        </div>
+        <dl class="pb-fields">
+          {{- range $e.fields }}
+          <div class="pb-field pb-field--{{ .label | urlize }}">
+            <dt>{{ .label }}:</dt>
+            {{- $v := string ($.Page.RenderString .value) }}
+            {{- range $right, $t := $typos }}
+              {{- $v = replaceRE (printf `\b(%s)\b` $right) (printf `<span class="pb-typo pb-typo--%s" aria-hidden="true">%s</span> ${1}` (index $t 1) (index $t 0)) $v 1 }}
+            {{- end }}
+            <dd>{{ $v | safeHTML }}</dd>
+          </div>
+          {{- end }}
+        </dl>
+        </div>
+      </div>
+    </section>
+    {{- end }}
+  </div>
+</div>
+<script src="{{ "assets/phonebook.js" | relURL }}" defer></script>
