@@ -196,21 +196,19 @@
       // (the top of the pile it leaves) stays on top; past upright the order
       // reverses, as they land on the other pile. (Paint order is z-index,
       // not depth, see .pb-leaf. With this easing a leaf is upright 38% of
-      // the way through. Shutting turns the whole stack with no stagger, so
-      // they all swap at once.)
+      // the way through. Shutting is the exception, see below.)
       l.el.style.zIndex = 1000 + m - k;
-      // Shutting, the whole stack turns as one, so only two faces can ever
-      // show: the leader's (the top of the pile it leaves) until upright,
-      // then the last one's (the top of the pile it lands on). Show only
-      // those, and hide everything else, so nothing depends on the z-index
-      // swap landing on time; on iPhones the timer can lag the transition
-      // and a middle page flashed past.
-      if (m > 1 && step === 0) {
-        if (k > 0 && k < m - 1) l.el.classList.add('pb-ghost');
-        else if (k === 0) l.el.classList.add(fwdTurn ? 'pb-only-front' : 'pb-only-back');
-        else l.el.classList.add(fwdTurn ? 'pb-only-back' : 'pb-only-front');
-      }
-      if (m > 1) {
+      // Shutting, the whole stack turns as one, and there's no swap: the
+      // leader (the top of the pile it leaves) stays on top throughout.
+      // Until upright that's right as it is: its face over the board, which
+      // is bigger and frames it. Past upright only the board may show, so
+      // the leader's incoming face is hidden, and the leaves between are
+      // hidden all along. Nothing waits on a timer, which on iPhones can lag
+      // the transition: a late swap flashed a middle page past.
+      var shutting = m > 1 && step === 0;
+      if (shutting && k > 0 && k < m - 1) l.el.classList.add('pb-ghost');
+      if (shutting && k === 0) l.el.classList.add(fwdTurn ? 'pb-only-front' : 'pb-only-back');
+      if (m > 1 && !shutting) {
         l.zTimer = setTimeout(function () { l.el.style.zIndex = 1000 + k; }, k * step + dur * 0.38);
       }
       l.el.style.transitionDelay = (k * step) + 'ms';

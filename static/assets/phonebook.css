@@ -785,8 +785,9 @@
     transform: rotateY(-180deg) translateZ(var(--zl, 0px));
 }
 
-/* A stack shutting as one: only the leader's outgoing face and the last
-   leaf's incoming face are shown, see render() in the script. */
+/* A stack shutting as one: the leaves between the leader and the board
+   are hidden, and so is the leader's incoming face, see render() in the
+   script. */
 .pb-leaf.pb-ghost,
 .pb-leaf.pb-only-front > .pb-back,
 .pb-leaf.pb-only-back > .pb-front {
