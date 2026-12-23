@@ -19,6 +19,10 @@
     clicking the inside cover or Escape all leave you at the front.
   - Open and turn by clicking the cover or a page, the lifted corners,
     swiping, or the arrow keys. #a … #g in the URL opens at that letter.
+  - Every turn is a CSS transition; the script only sets where it starts and
+    ends. The one thing moved frame by frame is a page under your finger.
+  - Whatever can wait until the pages have landed does (see settle()), so a
+    turn starts without restyling or painting pages that aren't in it.
 */
 (function () {
   var root = document.querySelector('[data-phonebook]');
@@ -53,10 +57,13 @@
 
   block.appendChild(stackL);
   block.appendChild(stackR);
+  // the buttons stay put, over the leaves: moved onto each new page they
+  // would lose keyboard focus at every turn
+  block.appendChild(prevBtn);
+  block.appendChild(nextBtn);
   book.appendChild(block);
   stage.appendChild(book);
   root.appendChild(stage);
-  root.classList.add('is-book');
 
   /* The front cover: cloth outside with a label someone wrote on in biro,
      and the endpaper inside. */
@@ -87,7 +94,7 @@
 
   /* ---- Leaves ---- */
   var mode = null;   // 'spread' | 'single'
-  var leaves = [];   // [{ el, front, back }]; leaves[0] is the cover
+  var leaves = [];   // [{ el, front, back, i, zr, zl, air }]; leaves[0] is the cover
   var f = 0;
 
   function blankPage() {
@@ -97,9 +104,12 @@
   }
 
   function build(newMode) {
+    if (drag) swiped = true; // the click when it's released isn't a turn
+    down = drag = null; // a page in hand goes with the old leaves
+    block.classList.remove('is-dragging');
     // remember which entry was showing, so a resize keeps your place
     var current = mode && f > 0 ? currentPage() : null;
-    leaves.forEach(function (l) { l.el.remove(); });
+    leaves.forEach(function (l) { clearTimers(l); l.el.remove(); });
     leaves = [];
     mode = newMode;
     book.classList.toggle('is-spread', mode === 'spread');
@@ -122,11 +132,17 @@
     // DOM order bottom to top, matching how they lie when shut at the front
     leaves.slice(1).forEach(function (l) { block.appendChild(l.el); });
     block.appendChild(cover.el);
-    // pile heights, matching zFor(): see .pb-leaf in the CSS
-    var n2 = leaves.length;
+    // pile heights, matching restZ(): see .pb-leaf in the CSS
     leaves.forEach(function (l, i) {
-      l.el.style.setProperty('--zr', ((n2 - i) * 0.4) + 'px');
-      l.el.style.setProperty('--zl', (-i * 0.4) + 'px');
+      l.i = i;
+      l.air = false; // turning, or in hand
+      l.zr = (leaves.length - i) * 0.4;
+      l.zl = -i * 0.4;
+      l.el.style.setProperty('--zr', l.zr + 'px');
+      l.el.style.setProperty('--zl', l.zl + 'px');
+      l.el.addEventListener('transitionend', function (e) {
+        if (l.air && e.target === l.el && e.propertyName === 'transform') land(l);
+      });
     });
 
     f = current == null ? 0 : fFor(current);
@@ -145,274 +161,217 @@
     return mode === 'spread' ? Math.min(2 * (f - 1), N - 1) : f - 1;
   }
 
-  // Stacking: the boards lie at the bottom of their pile (the turned cover,
-  // and .pb-board, at z 1), then the page-edge stacks (z 5), then the pages.
-  function zFor(i, n) {
-    if (i < f) return i === 0 ? 1 : i + 10;
-    return 2 * n - i + 10;
-  }
+  /* ---- Stacking ----
+     Paint order between leaves is z-index, not depth (see .pb-leaf). On the
+     left a later leaf lies on top, on the right an earlier one, and that
+     holds in the air too: a turning leaf is ranked by the side it's on, above
+     both piles, and changes rank as it passes upright. So any number can be
+     in the air at once, as when you click on quickly. */
+  function rank(i, left) { return left ? i : 2 * leaves.length - i; }
+  function airZ(i, left) { return 1000 + rank(i, left); }
+  // At rest the boards lie at the bottom of their pile (the turned cover, and
+  // .pb-board, at z 1), then the page-edge stacks (z 5), then the pages.
+  function restZ(i) { return i === 0 && f > 0 ? 1 : 10 + rank(i, i < f); }
 
+  var TURN_MS = 750; // as in the CSS (.pb-leaf)
   // A page turned back on a phone starts upright and runs the half in view
-  // (see upStart in render(), and dragging below): this long, on this easing.
+  // (see render(), and dragging below): this long, on this easing.
   // .pb-leaf.is-up's sweep in the CSS is sampled on the same easing.
   var UP_MS = 450;
   var UP_EASE = 'cubic-bezier(0.2, 0.6, 0.35, 1)';
+  // a page let go: it's already moving, so ease out only
+  var DROP_EASE = 'cubic-bezier(0.25, 0.6, 0.35, 1)';
 
-  // leaf l standing upright at the spine, halfway between its piles
-  function uprightTransform(l) {
-    var zr = parseFloat(l.el.style.getPropertyValue('--zr')) || 0;
-    var zl = parseFloat(l.el.style.getPropertyValue('--zl')) || 0;
-    return 'rotateY(-90deg) translateZ(' + (zr + zl) / 2 + 'px)';
+  function clearTimers(l) {
+    clearTimeout(l.zTimer);
+    clearTimeout(l.landTimer);
   }
 
-  function render(animate, stagger) {
-    if (anim) anim.finish(); // a turn still going: land it first
-    var n = leaves.length;
-    var turning = [];
-    leaves.forEach(function (l, i) {
-      if (l.el.classList.contains('is-flipped') !== (i < f)) turning.push(i);
-    });
-    // turn in reading order: forwards low→high, backwards high→low
-    if (turning.length && leaves[turning[0]].el.classList.contains('is-flipped')) {
-      turning.reverse();
+  // the angle a leaf is at right now: 0 flat on the right, 180 on the left
+  function angleOf(l) {
+    var t = getComputedStyle(l.el).transform;
+    var c = t && t !== 'none' ? new DOMMatrix(t).m11 : 1;
+    return Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI;
+  }
+
+  // hold leaf l at angle a
+  function pose(l, a) {
+    var s = l.el.style;
+    s.transform = 'rotateY(' + (-a) + 'deg) translateZ(' + (l.zr + (l.zl - l.zr) * a / 180) + 'px)';
+    s.setProperty('--shade', Math.sin(a * Math.PI / 180).toFixed(3));
+    s.zIndex = airZ(l.i, a > 90);
+  }
+
+  // Let leaf l go, from angle a to wherever f says it lies. Its starting
+  // state must already have been applied (a forced layout) by the caller.
+  function fly(l, a, ms, ease) {
+    var left = l.i < f;
+    l.el.style.transition = ease ? 'transform ' + ms + 'ms ' + ease : '';
+    l.el.style.transform = '';
+    l.el.classList.toggle('is-flipped', left);
+    // Upright is 38% of the way through a whole turn. A timer can lag the
+    // transition, but it only matters between leaves in the air together.
+    if (a > 90 !== left) {
+      l.zTimer = setTimeout(function () { l.el.style.zIndex = airZ(l.i, left); }, ms * 0.4);
     }
-    var instant = !animate || reduceMotion.matches;
-    var step = stagger == null ? 90 : stagger;
-    var m = turning.length;
-    var dur = 750; // the turn, as in the CSS (.pb-leaf)
-    // A page let go mid-drag: the script carries it on frame by frame from
-    // where the finger left it, see turn(). Everything else, a stack shutting
-    // as one included, is a CSS transition, which Safari runs off the main
-    // thread (turned by script, shutting was janky on iPhones).
-    var scripted = !instant && m > 0 && turnFrom != null;
-    var fwdTurn = m > 0 && turning[0] < f; // forwards: going over to the left
-    // A phone turning one page back: the turned pile is off to the left,
-    // clipped to a sliver, so the first half of the turn (lifting to upright
-    // at the spine) can't be seen; run as a whole turn it's a dead wait
-    // before the page appears. Start it upright and run only the half in
-    // view, quicker. The page under it in the pile keeps the sliver filled.
-    var upStart = mode === 'single' && m === 1 && !fwdTurn;
+    // in case no transition runs (it was already there), or its end is missed
+    l.landTimer = setTimeout(function check() {
+      if (Math.abs(angleOf(l) - (left ? 180 : 0)) < 1) land(l);
+      else l.landTimer = setTimeout(check, 200); // a slow phone, still turning
+    }, ms + 400);
+  }
 
+  function rest(l) {
+    clearTimers(l);
+    l.air = false;
+    l.el.classList.remove('is-turning', 'is-up', 'is-posed', 'is-let-go', 'pb-ghost', 'pb-only-back');
+    l.el.style.transition = '';
+    l.el.style.transform = '';
+    l.el.style.removeProperty('--shade');
+    l.el.style.zIndex = restZ(l.i);
+  }
+
+  function land(l) {
+    rest(l);
+    if (!leaves.some(function (o) { return o.air; })) settle();
+  }
+
+  // Everything has landed. Only now, with nothing moving:
+  // - hide the leaves buried in the piles, but keep one spare on each side
+  //   painted, ready for the next turn;
+  // - announce only the faces in view;
+  // - show the page edges under the left pile: bare page-coloured paper, which
+  //   would sit there alone if it came before the pages.
+  function settle() {
     leaves.forEach(function (l, i) {
-      clearTimeout(l.zTimer);
-      l.el.classList.remove('pb-ghost', 'pb-only-front', 'pb-only-back');
-      var flipped = i < f;
-      var k = turning.indexOf(i);
-      if (k === -1 || instant) {
-        l.el.style.transitionDelay = '';
-        l.el.classList.toggle('is-flipped', flipped);
-        l.el.classList.remove('is-turning', 'is-up');
-        l.el.style.zIndex = zFor(i, n);
-        return;
-      }
-      if (scripted) {
-        l.el.style.transition = 'none';
-        l.el.style.transitionDelay = '';
-        l.el.classList.toggle('is-flipped', flipped);
-        return;
-      }
-      // A stack turning together: until a leaf passes upright, the one leading
-      // (the top of the pile it leaves) stays on top; past upright the order
-      // reverses, as they land on the other pile. (Paint order is z-index,
-      // not depth, see .pb-leaf. With this easing a leaf is upright 38% of
-      // the way through. Shutting is the exception, see below.)
-      l.el.style.zIndex = 1000 + m - k;
-      // Shutting, the whole stack turns as one, and there's no swap: the
-      // leader (the top of the pile it leaves) stays on top throughout.
-      // Until upright that's right as it is: its face over the board, which
-      // is bigger and frames it. Past upright only the board may show, so
-      // the leader's incoming face is hidden, and the leaves between are
-      // hidden all along. Nothing waits on a timer, which on iPhones can lag
-      // the transition: a late swap flashed a middle page past.
-      var shutting = m > 1 && step === 0;
-      if (shutting && k > 0 && k < m - 1) l.el.classList.add('pb-ghost');
-      if (shutting && k === 0) l.el.classList.add(fwdTurn ? 'pb-only-front' : 'pb-only-back');
-      if (m > 1 && !shutting) {
-        l.zTimer = setTimeout(function () { l.el.style.zIndex = 1000 + k; }, k * step + dur * 0.38);
-      }
-      l.el.style.transition = ''; // drop what an interrupted upright start left
-      l.el.classList.toggle('is-up', upStart);
-      if (upStart) {
-        l.el.style.transition = 'none';
-        l.el.style.transform = uprightTransform(l);
-      }
-      l.el.style.transitionDelay = (k * step) + 'ms';
-      l.el.style.setProperty('--turn-delay', (k * step) + 'ms'); // the shade sweep, see .pb-face::before
-      l.el.classList.add('is-turning');
-      // force the starting state to apply before the class flips
-      void l.el.offsetWidth;
-      if (upStart) {
-        // the second half of a turn: it's moving fastest at upright, so ease out
-        l.el.style.transition = 'transform ' + UP_MS + 'ms ' + UP_EASE;
-        l.el.style.transform = '';
-      }
-      l.el.classList.toggle('is-flipped', flipped);
-      var done = function (e) {
-        if (e && (e.target !== l.el || e.propertyName !== 'transform')) return;
-        l.el.removeEventListener('transitionend', done);
-        l.el.classList.remove('is-turning', 'is-up', 'pb-ghost', 'pb-only-front', 'pb-only-back');
-        l.el.style.transition = '';
-        l.el.style.transitionDelay = '';
-        l.el.style.transitionDuration = '';
-        l.el.style.removeProperty('--turn-delay');
-        l.el.style.zIndex = zFor(i, leaves.length);
-      };
-      l.el.addEventListener('transitionend', done);
+      l.el.classList.toggle('pb-far', i !== 0 && (i < f - 2 || i > f + 1));
+      setHidden(l.front, i !== f);
+      setHidden(l.back, !(mode === 'spread' && i === f - 1));
     });
+    stackL.style.display = f >= 2 ? '' : 'none';
+  }
 
+  // show leaves from … to: what a turn uncovers or lands on
+  function reveal(from, to) {
+    for (var i = Math.max(0, from); i <= to && i < leaves.length; i++) {
+      leaves[i].el.classList.remove('pb-far');
+    }
+  }
+
+  // Bring the book to f. dropMs: the page turning was let go mid-drag, and
+  // takes this long over the rest.
+  function render(animate, dropMs) {
     var closed = f === 0;
-    book.classList.toggle('is-closed', closed);
-    var landed = instant ? 0 : upStart ? UP_MS : Math.max(0, m - 1) * step + dur;
-    if (scripted) {
-      var from = turnFrom ? turnFrom.a : fwdTurn ? 0 : 180;
-      var ms = turnFrom ? turnFrom.ms : dur;
-      turnFrom = null;
-      turn(turning.map(function (i) { return leaves[i]; }), from, fwdTurn ? 180 : 0, ms, fwdTurn);
-      landed = ms;
-    }
-    if (instant) {
-      book.classList.add('no-slide');
+    var turning = leaves.filter(function (l, i) {
+      return l.el.classList.contains('is-flipped') !== (i < f);
+    });
+
+    if (!animate || reduceMotion.matches) {
+      book.classList.add('no-slide'); // no transitions, on the leaves either
+      book.classList.toggle('is-closed', closed);
+      leaves.forEach(function (l, i) {
+        l.el.classList.toggle('is-flipped', i < f);
+        rest(l);
+      });
+      settle();
       void book.offsetWidth;
       book.classList.remove('no-slide');
+    } else if (turning.length) {
+      var back = turning[0].i >= f;
+      if (back) turning.reverse(); // the leader first: the top of the pile it leaves
+      // More than one is the book shutting: the stack goes over as one block.
+      // The leader stays on top throughout, no swap: until upright its face
+      // is over the board, which is bigger and frames it; past upright only
+      // the board may show, so the leader's incoming face is hidden, and the
+      // leaves between are hidden all along. The leader is the first that was
+      // lying at rest; any page caught in the air above it just turns back.
+      var shutting = turning.length > 1;
+      var last = turning.length - 1;
+      var lead = shutting ? turning.findIndex(function (l) { return !l.air; }) : -1;
+      if (lead === last) lead = -1; // only the board is left: nothing to hide
+      // A phone turning one page back: the turned pile is off to the left,
+      // clipped to a sliver, so the first half of the turn (lifting to upright
+      // at the spine) can't be seen; run as a whole turn it's a dead wait
+      // before the page appears. Start it upright and run only the half in
+      // view, quicker. The page under it in the pile keeps the sliver filled.
+      // Not the cover: nothing lies under it, so its endpaper would vanish
+      // from the sliver at once. It makes the whole turn.
+      var up = mode === 'single' && back && !closed && !shutting && !turning[0].air;
+
+      // read where everything is, then set every start, then apply them once
+      var from = turning.map(function (l) {
+        return l.air ? angleOf(l) : up ? 90 : back ? 180 : 0;
+      });
+      if (back) reveal(f - 1, f + 1); else reveal(f - 2, f);
+      // left from a shut that this turn interrupts
+      leaves.forEach(function (l) { l.el.classList.remove('pb-ghost', 'pb-only-back'); });
+      turning.forEach(function (l, k) {
+        clearTimers(l);
+        l.air = true;
+        l.el.classList.add('is-turning');
+        l.el.classList.toggle('is-up', up);
+        if (dropMs == null) l.el.classList.remove('is-posed', 'is-let-go');
+        l.el.style.zIndex = airZ(l.i, from[k] > 90);
+        if (lead >= 0 && k > lead && k < last) l.el.classList.add('pb-ghost');
+        if (k === lead) l.el.classList.add('pb-only-back');
+        if (up) {
+          l.el.style.transition = 'none';
+          l.el.style.transform = 'rotateY(-90deg) translateZ(' + (l.zr + l.zl) / 2 + 'px)';
+        }
+      });
+      void block.offsetWidth;
+      turning.forEach(function (l, k) {
+        if (dropMs != null) letGo(l, from[k], dropMs);
+        else if (up) fly(l, from[k], UP_MS, UP_EASE);
+        else fly(l, from[k], TURN_MS);
+        if (lead === 0) clearTimeout(l.zTimer); // the whole stack, as one
+      });
+      if (f < 2) stackL.style.display = 'none';
     }
 
-    // only the faces in view are interactive / announced
+    book.classList.toggle('is-closed', closed);
     leaves.forEach(function (l, i) {
-      var left = mode === 'spread' && i === f - 1;
-      var right = i === f;
-      l.front.classList.toggle('is-right', right);
-      l.back.classList.toggle('is-left', left);
-      setInert(l.front, !right);
-      setInert(l.back, !left);
+      l.front.classList.toggle('is-right', i === f);
+      l.back.classList.toggle('is-left', mode === 'spread' && i === f - 1);
     });
 
-    // corners live on the faces in view; none while the book is shut
-    var rightFace = leaves[f] && leaves[f].front;
-    var leftFace = mode === 'spread' && f > 0 ? leaves[f - 1].back : rightFace;
-    if (rightFace) rightFace.appendChild(nextBtn);
-    if (leftFace && leftFace !== rightFace) leftFace.appendChild(prevBtn);
-    else if (rightFace) rightFace.appendChild(prevBtn);
-    nextBtn.hidden = closed;
-    prevBtn.hidden = closed;
+    // no corners while the book is shut
+    if (closed && (document.activeElement === prevBtn || document.activeElement === nextBtn)) {
+      block.focus({ preventScroll: true }); // keep the arrow keys working
+    }
+    nextBtn.hidden = prevBtn.hidden = closed;
     nextBtn.setAttribute('aria-label', f >= maxF() ? 'close the phonebook' : 'next page');
 
     // page-edge stacks: page leaves under the top one on each side
-    block.style.setProperty('--l', Math.max(0, f - 1));
-    block.style.setProperty('--r', Math.max(0, n - f - 1));
-    // A stack that was empty only shows up once the leaves turning onto it
-    // have landed: it's bare page-coloured paper, and shown at once it would
-    // sit there alone before anything arrives.
-    showStack(stackL, f >= 2, landed);
-    showStack(stackR, true, landed);
+    stackL.style.setProperty('--l', Math.max(0, f - 1));
+    stackR.style.setProperty('--r', Math.max(0, leaves.length - f - 1));
   }
 
-  function showStack(s, on, delay) {
-    clearTimeout(s.pbTimer);
-    if (!on) { s.style.display = 'none'; return; }
-    if (s.style.display !== 'none' || !delay) { s.style.display = ''; return; }
-    s.pbTimer = setTimeout(function () { s.style.display = ''; }, delay);
+  // Out of view, for screen readers and the tab key. inert only where there's
+  // something to tab to: it restyles all of a face.
+  function setHidden(node, on) {
+    if (node.hasAttribute('aria-hidden') === on) return;
+    if (on) node.setAttribute('aria-hidden', 'true');
+    else node.removeAttribute('aria-hidden');
+    if (node.querySelector('a, button')) node.toggleAttribute('inert', on);
   }
 
-  function setInert(node, on) {
-    // every face is set on every turn; only touch the ones that change
-    if (node.hasAttribute('inert') === on) return;
-    if (on) { node.setAttribute('inert', ''); node.setAttribute('aria-hidden', 'true'); }
-    else { node.removeAttribute('inert'); node.removeAttribute('aria-hidden'); }
+  // let a dragged leaf go: the shade fades out as it falls
+  function letGo(l, a, ms) {
+    l.el.classList.add('is-let-go');
+    l.el.style.setProperty('--shade', 0);
+    fly(l, a, ms, DROP_EASE);
   }
 
-  /* ---- Turning by script ----
-     A page dragged, while it follows the finger and once let go, is turned
-     frame by frame from one clock, which sets, in the same frame:
-     - each leaf's angle (the same easing as the CSS turn);
-     - and the paint order, swapped exactly as the stack passes edge-on, so
-       no inside face (the last page's blank back, the endpaper) ever shows
-       on top. Paint order between leaves is z-index, not depth: see .pb-leaf.
-     The leaves' classes are already at their final state; at the end the
-     inline styles are dropped and they rest where they are. */
-  var anim = null;
-  var turnFrom = null; // { a, ms }: where a let-go drag carries on from
-
-  // the turn's easing, cubic-bezier(0.45, 0.05, 0.25, 1), as in the CSS
-  function ease(t) {
-    function bz(p1, p2, u) { return 3 * p1 * u * (1 - u) * (1 - u) + 3 * p2 * u * u * (1 - u) + u * u * u; }
-    var lo = 0, hi = 1, u = t;
-    for (var i = 0; i < 24; i++) {
-      u = (lo + hi) / 2;
-      if (bz(0.45, 0.25, u) < t) lo = u; else hi = u;
-    }
-    return bz(0.05, 1, u);
-  }
-
-  // stand the leaves ls (the leader first) at angle a: 0 flat on the right,
-  // 180 flat on the left
-  function pose(ls, a, fwd) {
-    var c = Math.cos(a * Math.PI / 180);
-    var m = ls.length;
-    var past = fwd ? c < 0 : c > 0;
-    ls.forEach(function (l, k) {
-      var zr = parseFloat(l.el.style.getPropertyValue('--zr')) || 0;
-      var zl = parseFloat(l.el.style.getPropertyValue('--zl')) || 0;
-      l.el.style.transform = 'rotateY(' + (-a) + 'deg) translateZ(' + (zr + (zl - zr) * a / 180) + 'px)';
-      l.el.style.setProperty('--shade', Math.max(0, Math.sin(a * Math.PI / 180)).toFixed(3));
-      l.el.style.zIndex = past ? 1000 + k : 1000 + m - k;
-    });
-  }
-
-  function grab(ls) {
-    ls.forEach(function (l) {
-      clearTimeout(l.zTimer);
-      l.el.classList.add('is-turning', 'is-posed');
-      l.el.style.transition = 'none';
-      l.el.style.transitionDelay = '';
-    });
-  }
-
-  function release(ls) {
-    ls.forEach(function (l) {
-      l.el.style.transform = '';
-      l.el.style.removeProperty('--shade');
-      l.el.classList.remove('is-turning', 'is-posed');
-      l.el.style.zIndex = zFor(leaves.indexOf(l), leaves.length);
-    });
-    void book.offsetWidth; // rest at the class state before transitions return
-    ls.forEach(function (l) { l.el.style.transition = ''; });
-  }
-
-  function turn(ls, from, to, ms, fwd, done) {
-    if (anim) anim.finish();
-    grab(ls);
-    var t0 = performance.now();
-    var a = {
-      finish: function () {
-        cancelAnimationFrame(a.raf);
-        if (anim === a) anim = null;
-        release(ls);
-        if (done) done();
-      }
-    };
-    anim = a;
-    pose(ls, from, fwd);
-    var frame = function (now) {
-      var t = Math.min(1, Math.max(0, (now - t0) / ms));
-      pose(ls, from + (to - from) * ease(t), fwd);
-      if (t < 1) a.raf = requestAnimationFrame(frame);
-      else a.finish();
-    };
-    a.raf = requestAnimationFrame(frame);
-  }
-
-  function go(target, stagger) {
+  function go(target) {
     // anywhere from shut (at the front) to the last entry
     target = Math.max(0, Math.min(target, maxF()));
-    if (target === f) return;
+    if (target === f || drag) return;
     f = target;
-    render(true, stagger);
+    render(true);
   }
 
-  // Shutting brings the whole left-hand stack back over as one block, no
-  // stagger: the pile thickness (--zl/--zr) keeps them in order, and a
-  // staggered cover would land last, leaving a sliver of page beside it.
-  function close() { go(0, 0); }
+  function close() { go(0); }
   // past the last entry, the book shuts and you're back at the front
   function forward() {
     if (f >= maxF()) close(); else go(f + 1);
@@ -434,43 +393,52 @@
   function forwardTarget() { return f >= maxF() ? null : f + 1; }
   function backTarget() { return f > 0 ? f - 1 : null; }
 
-  function startDrag(target) {
+  function startDrag(target, x) {
     var fwd = target > f;
-    var idx = [];
-    for (var i = Math.min(f, target); i < Math.max(f, target); i++) idx.push(i);
-    if (!fwd) idx.reverse(); // the leader first: the top of the pile it leaves
+    var l = leaves[fwd ? f : f - 1];
     var r = block.getBoundingClientRect();
     var spread = mode === 'spread';
     var pw = spread ? r.width / 2 : r.width;
     var spine = spread ? r.left + r.width / 2 : r.left;
     // A phone turning back: the page comes off a pile out of view, so it
-    // starts upright (see upStart in render()) and its edge comes over from
-    // the spine to land flat as the pointer reaches the page's right edge.
-    var up = !fwd && !spread;
+    // starts upright (see render()) and its edge comes over from the spine to
+    // land flat as the pointer reaches the page's right edge. (Not the cover,
+    // which is lifted from where it lies.)
+    var up = !fwd && !spread && target > 0;
     // how far the pointer must travel to stand the page upright; turning
     // back on a phone, to lay it flat from upright
     var d;
     if (up) d = Math.max(pw * 0.35, pw - (down.x - spine));
     else if (fwd) d = Math.max(40, Math.min(down.x - spine, spread ? pw : pw * 0.55));
     else d = down.x < spine ? Math.max(40, Math.min(spine - down.x, pw)) : pw * 0.45;
-    if (anim) anim.finish();
-    var ls = idx.map(function (i) { return leaves[i]; });
-    grab(ls);
+    // a page caught in the air is picked up where it is
+    // (and the shut cover, from its lift under the mouse)
+    var a = up && !l.air ? 90 : angleOf(l);
+    reveal(f - 2, f + 1);
+    // lifting the last page off the inside cover: no page edges under it, or
+    // they'd hide the endpaper (settle() brings them back if it falls back)
+    if (target < 2) stackL.style.display = 'none';
+    clearTimers(l);
+    l.air = true;
+    l.el.style.transition = 'none';
+    l.el.classList.remove('is-up', 'is-let-go', 'pb-ghost', 'pb-only-back');
+    l.el.classList.add('is-turning', 'is-posed');
+    pose(l, a);
     block.classList.add('is-dragging');
     if (window.getSelection) window.getSelection().removeAllRanges();
-    var a = up ? 90 : fwd ? 0 : 180;
-    pose(ls, a, fwd);
-    return { target: target, fwd: fwd, up: up, d: d, ls: ls, a: a, p: 0, vx: 0, lx: down.x, lt: performance.now() };
+    return {
+      target: target, fwd: fwd, up: up, d: d, l: l, a: a, p: 0,
+      x0: x, c0: Math.cos(a * Math.PI / 180), // measured from here, so it doesn't jump
+      vx: 0, lx: down.x, lt: performance.now()
+    };
   }
 
   function moveDrag(x) {
-    var dx = x - down.x;
-    var c = drag.up ? dx / drag.d : drag.fwd ? 1 + dx / drag.d : -1 + dx / drag.d;
-    var ang = Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI; // 0 flat right … 180 flat left
+    var c = Math.max(-1, Math.min(1, drag.c0 + (x - drag.x0) / drag.d));
+    drag.a = Math.acos(c) * 180 / Math.PI; // 0 flat right … 180 flat left
     // how far through the turn; from upright, through the half in view
-    drag.p = drag.up ? Math.max(0, Math.min(1, c)) : drag.fwd ? ang / 180 : 1 - ang / 180;
-    drag.a = ang;
-    pose(drag.ls, ang, drag.fwd); // a stack goes over as one
+    drag.p = drag.up ? Math.max(0, c) : drag.fwd ? drag.a / 180 : 1 - drag.a / 180;
+    pose(drag.l, drag.a);
     var now = performance.now();
     if (now - drag.lt > 16) {
       drag.vx = 0.6 * ((x - drag.lx) / (now - drag.lt)) + 0.4 * drag.vx;
@@ -486,19 +454,19 @@
     var flick = g.fwd ? g.vx < -0.35 : g.vx > 0.35;
     var commit = !cancelled && (g.p > (g.up ? 0.3 : 0.5) || (flick && g.p > (g.up ? 0.02 : 0.04)));
     // how long the rest takes: the angle still to go, at the pace of a turn
-    var to = commit ? (g.fwd ? 180 : 0) : (g.fwd ? 0 : 180);
+    var to = commit === g.fwd ? 180 : 0;
     var ms = g.up
       ? Math.max(150, UP_MS * Math.abs(to - g.a) / (commit ? 90 : 180))
-      : Math.max(180, 750 * Math.abs(to - g.a) / 180);
+      : Math.max(180, TURN_MS * Math.abs(to - g.a) / 180);
     if (commit) {
-      // carry on from where the finger left it
-      release(g.ls);
-      turnFrom = { a: g.a, ms: ms };
-      go(g.target, 0);
+      f = g.target;
+      render(true, ms);
       return;
     }
     // fall back where it came from
-    turn(g.ls, g.a, g.fwd ? 0 : 180, ms, g.fwd);
+    if (reduceMotion.matches) { land(g.l); return; }
+    void block.offsetWidth;
+    letGo(g.l, g.a, ms);
   }
 
   block.addEventListener('pointerdown', function (e) {
@@ -510,6 +478,7 @@
   block.addEventListener('pointermove', function (e) {
     if (!down || e.pointerId !== down.id) return;
     if (!drag) {
+      if (e.buttons === 0) { down = null; return; } // let go outside the book
       var dx = e.clientX - down.x, dy = e.clientY - down.y;
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       if (Math.abs(dx) < Math.abs(dy) * 1.2) { down = null; return; } // scrolling
@@ -517,7 +486,7 @@
       if (dx < 0 && f > 0 && f >= maxF()) { down = null; swiped = true; close(); return; }
       var t = dx < 0 ? forwardTarget() : backTarget();
       if (t == null) { down = null; return; }
-      drag = startDrag(t);
+      drag = startDrag(t, e.clientX);
       try { block.setPointerCapture(e.pointerId); } catch (err) {}
     }
     moveDrag(e.clientX);
@@ -532,20 +501,24 @@
     down = null;
     if (drag) endDrag(true);
   });
+  // clicking on quickly turns pages; it doesn't select a word
+  block.addEventListener('mousedown', function (e) {
+    if (e.detail > 1) e.preventDefault();
+  });
   block.addEventListener('click', function (e) {
     if (swiped) { swiped = false; return; }
     if (e.target.closest('a, button')) return;
     var sel = window.getSelection && String(window.getSelection());
     if (sel) return; // selecting text, not turning
-    var face = e.target.closest('.pb-face');
-    if (!face) return;
-    if (face.classList.contains('pb-cover-in')) { close(); return; }
-    if (face.classList.contains('is-left')) { back(); return; }
-    if (mode === 'single' && f > 0) {
-      var r = face.getBoundingClientRect();
-      if (e.clientX - r.left < r.width * 0.25) { back(); return; }
-    }
-    forward();
+    // By where it is, not what it's on: mid-turn the pages are still changing
+    // places. Left of the spine turns back (on a phone, the left quarter of
+    // the page does too).
+    var r = block.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width;
+    var left = x < (mode === 'spread' ? 0.5 : 0.25);
+    if (!left) forward();
+    else if (f > 0) back();
+    else if (mode === 'single') forward(); // the shut cover, anywhere on it
   });
   root.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowRight') { forward(); e.preventDefault(); }
@@ -554,49 +527,64 @@
   });
 
   /* ---- Sizing ---- */
-  function px(v) {
-    var probe = el('div');
-    probe.style.cssText = 'position:absolute;visibility:hidden;height:' + v;
-    root.appendChild(probe);
-    var h = probe.getBoundingClientRect().height;
-    probe.remove();
-    return h;
-  }
+  var width = 0;
 
-  function layout() {
-    var cs = getComputedStyle(root);
+  // remeasure: even if the width is the same (the font has changed). Phones
+  // fire resize whenever the address bar slides away: nothing to do then.
+  function layout(remeasure) {
+    var rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     var avail = root.clientWidth - 24;
+    if (avail <= 0) return; // not on show
     var newMode = avail >= 760 ? 'spread' : 'single';
-    var pw = newMode === 'spread'
-      ? Math.min(Math.floor(avail / 2), 430)
-      : Math.min(avail - px('1.6rem') - 14, 450); // room for --peek, and a margin
+    // whole pixels, so the printed lines stay sharp
+    var pw = Math.floor(newMode === 'spread'
+      ? Math.min(avail / 2, 430)
+      : Math.min(avail - 1.6 * rem - 14, 450)); // room for --peek, and a margin
+    if (!remeasure && pw === width && newMode === mode) return;
+    width = pw;
 
     root.style.setProperty('--pw', pw + 'px');
     if (newMode !== mode) build(newMode);
 
     // fit the page height to the longest entry, in whole ruled lines
-    var lh = px(cs.getPropertyValue('--lh'));
+    var lh = parseFloat(getComputedStyle(pages[0]).lineHeight);
     var tallest = 0;
     pages.forEach(function (p) {
       var inner = p.querySelector('.pb-inner');
       if (inner) tallest = Math.max(tallest, inner.offsetHeight);
     });
     var lines = Math.ceil(tallest / lh) + 1; // + the page's bottom padding
-    var ph = Math.max(lines * lh, pw * 1.15);
-    ph = Math.ceil(ph / lh) * lh;
-    root.style.setProperty('--ph', ph + 'px');
+    lines = Math.max(lines, Math.ceil(pw * 1.15 / lh));
+    root.style.setProperty('--ph', lines * lh + 'px');
   }
 
-  var start = (location.hash || '').slice(1).toUpperCase();
-  layout();
-  pages.forEach(function (p, i) {
-    if (p.getAttribute('data-letter') === start) { f = fFor(i); render(false); }
-  });
+  // Bind the book once, when the handwriting has loaded, and show it then
+  // (.is-ready, see .pb-js in the CSS). A slow font isn't waited for long: the
+  // book is shown without it and measured again when it comes.
+  var started = false;
+  function start() {
+    if (started) { layout(true); return; }
+    started = true;
+    root.classList.add('is-book');
+    layout(true);
+    var letter = location.hash.slice(1).toUpperCase();
+    pages.forEach(function (p, i) {
+      if (!mode || !letter || p.getAttribute('data-letter') !== letter) return;
+      f = fFor(i);
+      render(false);
+      if (!window.scrollY) stage.scrollIntoView({ block: 'center' });
+    });
+    root.classList.add('is-ready');
+  }
+
+  if (document.fonts && document.fonts.load) {
+    document.fonts.load('1em NewFont').then(start, start);
+    setTimeout(function () { if (!started) start(); }, 1500);
+  } else start();
 
   var t;
   window.addEventListener('resize', function () {
     clearTimeout(t);
-    t = setTimeout(layout, 120);
+    t = setTimeout(function () { if (started) layout(); }, 120);
   });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
 })();
