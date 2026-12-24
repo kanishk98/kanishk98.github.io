@@ -1,6 +1,7 @@
 ---
 date: '2019-08-21T00:00:00Z'
 show_date: true
+font: serif
 title: Google Summer of Code
 ---
 

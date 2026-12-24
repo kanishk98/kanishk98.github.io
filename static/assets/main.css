@@ -53,6 +53,26 @@ body {
     padding: 0;
 }
 
+/* Posts with `font: serif` in their front matter. PT Serif and PT Mono
+   (for code) are loaded from Google Fonts in head.html. */
+body.font-serif {
+    font-family: "PT Serif", "Times New Roman", Times, serif;
+    /* Site font sizes are tuned for NewFont's 230% size-adjust; this scales
+       normal fonts up to match (~18px body text). */
+    font-size-adjust: 0.75;
+}
+
+/* The header (page title and home link) and date keep the site's handwriting font. */
+.font-serif .site-header,
+.font-serif .post-meta {
+    font-family:
+        "NewFont",
+        -apple-system,
+        BlinkMacSystemFont,
+        sans-serif;
+    font-size-adjust: none;
+}
+
 .container {
     /* --gutter is the side padding, kept at every window width. max-width adds
        it back so wide screens still get 1280px of content. */
@@ -109,6 +129,11 @@ code {
        Browsers without font-size-adjust (pre-2024 Chrome) keep the old size. */
     font-size-adjust: 0.8;
     line-height: 1; /* keep the enlarged inline code from stretching its line */
+}
+
+.font-serif code {
+    font-family: "PT Mono", "Courier New", monospace;
+    font-size-adjust: 0.7; /* just under the body text */
 }
 
 pre {

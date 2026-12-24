@@ -3,8 +3,13 @@
 <title>{{ if .IsHome }}{{ .Site.Title }}{{ else }}{{ .Title }} &middot; {{ .Site.Title }}{{ end }}</title>
 <link rel="icon" type="image/png" href="{{ "favicon.png" | relURL }}">
 <script type="module" src="{{ "assets/favicon.js" | relURL }}"></script>
+{{ if eq .Params.font "serif" -}}
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=PT+Serif:ital,wght@0,400;0,700;1,400&family=PT+Mono&display=swap">
+{{- end }}
 <link rel="preload" href="{{ "fonts/NewFont-Regular.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="{{ "assets/main.css" | relURL }}">
+<link rel="stylesheet" href="{{ "assets/main.css" | relURL }}?v={{ substr (os.ReadFile "static/assets/main.css" | md5) 0 8 }}">
 {{ if .HasShortcode "phonebook" }}<link rel="stylesheet" href="{{ "assets/phonebook.css" | relURL }}?v={{ substr (os.ReadFile "static/assets/phonebook.css" | md5) 0 8 }}">{{ end }}
 {{ if eq .Type "photos" }}<link rel="stylesheet" href="{{ "assets/photoswipe/photoswipe.css" | relURL }}">{{ end }}
 <link rel="alternate" type="application/rss+xml" title="{{ .Site.Title }}" href="{{ "index.xml" | absURL }}">

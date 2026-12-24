@@ -3,7 +3,7 @@
 <head>
   {{ partial "head.html" . }}
 </head>
-<body>
+<body{{ if eq .Params.font "serif" }} class="font-serif"{{ end }}>
   {{ partial "header.html" . }}
   <main class="container">
     {{ block "main" . }}{{ end }}
