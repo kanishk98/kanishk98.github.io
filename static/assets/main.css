@@ -661,6 +661,7 @@ article ol {
     color: rgba(255, 255, 255, 0.65);
     /* Captions don't shrink with --root-scale: 0.82 of the browser's default size. */
     font-size: calc(0.82rem / var(--root-scale));
+    line-height: 1.2; /* not body's 2.5, which is for NewFont; fits 3 lines on mobile */
     text-align: center;
     pointer-events: none;
 }

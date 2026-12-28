@@ -57,4 +57,6 @@ sections:
             caption: "Winter on campus."
           - src: photos/roadworks.jpg
             caption: "Spring on campus."
+          - src: photos/cafe_window.jpeg
+            caption: "View from my spot at Delanie's."
 ---
